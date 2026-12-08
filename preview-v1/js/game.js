@@ -1,3 +1,19 @@
+const MUSIC_PREFERENCE = 'ferroLancaMusicEnabled';
+const EFFECTS_PREFERENCE = 'ferroLancaEffectsEnabled';
+
+function readAudioPreference(key, fallback){
+  try{
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === 'true';
+  }catch(e){ return fallback; }
+}
+
+function saveAudioPreference(key, enabled){
+  try{ localStorage.setItem(key, String(enabled)); }catch(e){}
+}
+
+let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
+
 (function(){
   const container = document.getElementById('intro-sparks-container');
   if(container){
@@ -350,6 +366,7 @@
   // ignorado, reset sozinho pro 0:00, etc). A Web Audio API agenda a reprodução
   // de um jeito preciso e não sofre desses bugs — uma vez iniciado no ponto
   // certo, ele NUNCA volta sozinho.
+  let musicOutput = null;
   let audioCtx = null, audioBuffer = null, gainNode = null, sourceNode = null;
   let webAudioReady = false, audioIsPlaying = false, decodingStarted = false;
 
@@ -362,7 +379,10 @@
       audioCtx = new AudioContextClass();
       gainNode = audioCtx.createGain();
       gainNode.gain.value = 0.1 * userVolume;
-      gainNode.connect(audioCtx.destination);
+      musicOutput = audioCtx.createGain();
+      musicOutput.gain.value = musicEnabled ? 1 : 0;
+      gainNode.connect(musicOutput);
+      musicOutput.connect(audioCtx.destination);
       const sourceEl = music.querySelector('source');
       const dataUri = sourceEl ? sourceEl.getAttribute('src') : '';
       const base64 = dataUri.slice(dataUri.indexOf(',')+1);
@@ -411,13 +431,14 @@
 
   let audioUnlockRequested = false;
   function tryPlayAudio(){
+    if(!musicEnabled) return;
     audioUnlockRequested = true;
     if(audioIsPlaying) return;
     if(!decodingStarted){ initWebAudio(); }
     if(!audioCtx) return;
 
     const startWhenReady = ()=>{
-      if(audioIsPlaying) return;
+      if(audioIsPlaying || !musicEnabled) return;
       if(webAudioReady) startWebAudioAt(currentIntroElapsed());
     };
 
@@ -433,10 +454,14 @@
 
   // pula a música direto pro ponto certo (usado no clímax via Espaço, por exemplo)
   function seekWebAudioTo(offsetSeconds){
-    if(webAudioReady){ startWebAudioAt(offsetSeconds); }
+    if(musicEnabled && webAudioReady){ startWebAudioAt(offsetSeconds); }
   }
 
-  initWebAudio(); // decodifica em segundo plano
+  document.addEventListener('ferro-lanca-music-change', ()=>{
+    if(musicOutput) musicOutput.gain.value = musicEnabled ? 1 : 0;
+    if(musicEnabled && introStarted && !introEnded) tryPlayAudio();
+  });
+  if(musicEnabled) initWebAudio(); // decodifica em segundo plano
   const entry = document.createElement('button');
   entry.type = 'button';
   entry.id = 'intro-entry-btn';
@@ -457,6 +482,7 @@
   }
   entry.addEventListener('click', ()=>{
     if(introStarted) return;
+    if(!musicEnabled){ beginIntro(); return; }
     entry.textContent = 'Carregando…';
     tryPlayAudio();
     if(!introStarted && !fallbackTimer) fallbackTimer = setTimeout(beginIntro, 2500);
@@ -860,11 +886,17 @@ function updateCoinBadge(){
 }
 
 /* ============ SOM (sintetizado via Web Audio API — sem arquivo de áudio) ============ */
-let soundEnabled = false; // desligado por padrão de propósito — jogo feito pra tocar escondido
+let soundEnabled = readAudioPreference(EFFECTS_PREFERENCE, false);
 let audioCtx = null;
+let effectsOutput = null;
 function getAudioCtx(){
   if(!audioCtx){
-    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; }
+    try{
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      effectsOutput = audioCtx.createGain();
+      effectsOutput.gain.value = soundEnabled ? 1 : 0;
+      effectsOutput.connect(audioCtx.destination);
+    }catch(e){ audioCtx = null; return null; }
   }
   if(audioCtx.state==='suspended') audioCtx.resume();
   return audioCtx;
@@ -883,7 +915,7 @@ function playTone(freq, dur, type, vol, freqEnd){
   gain.gain.setValueAtTime(0, ctx.currentTime);
   gain.gain.linearRampToValueAtTime(vol||0.15, ctx.currentTime+0.01);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+dur);
-  osc.connect(gain); gain.connect(ctx.destination);
+  osc.connect(gain); gain.connect(effectsOutput);
   osc.start(); osc.stop(ctx.currentTime+dur+0.02);
 }
 
@@ -904,7 +936,7 @@ function playNoise(dur, filterFreq, filterType, vol){
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(vol||0.12, ctx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+dur);
-  noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+  noise.connect(filter); filter.connect(gain); gain.connect(effectsOutput);
   noise.start();
 }
 
@@ -1415,15 +1447,66 @@ document.getElementById('suggestion-close-btn').addEventListener('click', ()=>{
   document.getElementById('suggestion-popup').classList.remove('show');
 });
 
+const soundShortcut = document.getElementById('sound-toggle-btn');
+const audioSettings = document.querySelector('#screen-settings .panel > div');
+
+function addAudioSetting(label, description, onToggle){
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;background:rgba(0,0,0,0.15);border:1px solid #3a3f47;border-radius:6px';
+  const text = document.createElement('div');
+  const title = document.createElement('div');
+  title.textContent = label;
+  const help = document.createElement('div');
+  help.className = 'subtitle';
+  help.textContent = description;
+  text.append(title, help);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'ghost-btn';
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', onToggle);
+  row.append(text, button);
+  audioSettings.append(row);
+  return button;
+}
+
+function renderAudioToggle(button, enabled){
+  button.textContent = enabled ? 'Ligado' : 'Desligado';
+  button.setAttribute('aria-pressed', String(enabled));
+  button.classList.toggle('on', enabled);
+}
+
+const musicToggle = addAudioSetting('Música', 'Trilha da abertura.', ()=>{
+  musicEnabled = !musicEnabled;
+  saveAudioPreference(MUSIC_PREFERENCE, musicEnabled);
+  renderAudioToggle(musicToggle, musicEnabled);
+  document.dispatchEvent(new Event('ferro-lanca-music-change'));
+});
+
+const effectsToggle = addAudioSetting('Efeitos sonoros', 'Golpes, habilidades e outros efeitos do jogo.', ()=>{
+  setSoundEnabled(!soundEnabled);
+});
+
+function renderSoundEnabled(){
+  renderAudioToggle(effectsToggle, soundEnabled);
+  soundShortcut.textContent = soundEnabled ? '🔊 Efeitos' : '🔇 Efeitos';
+  soundShortcut.title = soundEnabled ? 'Efeitos sonoros ligados' : 'Efeitos sonoros desligados';
+  soundShortcut.setAttribute('aria-label', 'Efeitos sonoros');
+  soundShortcut.setAttribute('aria-pressed', String(soundEnabled));
+  soundShortcut.classList.toggle('on', soundEnabled);
+}
+
 function setSoundEnabled(on){
   soundEnabled = on;
-  const btn = document.getElementById('sound-toggle-btn');
-  btn.textContent = on ? '🔊 Som' : '🔇 Som';
-  btn.title = on ? 'Som (ligado)' : 'Som (desligado)';
-  btn.classList.toggle('on', on);
+  saveAudioPreference(EFFECTS_PREFERENCE, on);
+  if(effectsOutput) effectsOutput.gain.value = on ? 1 : 0;
   if(on) getAudioCtx();
+  renderSoundEnabled();
 }
-document.getElementById('sound-toggle-btn').addEventListener('click', ()=> setSoundEnabled(!soundEnabled));
+
+soundShortcut.addEventListener('click', ()=>setSoundEnabled(!soundEnabled));
+renderAudioToggle(musicToggle, musicEnabled);
+renderSoundEnabled();
 
 function updateBestWaveDisplay(){ const el = document.getElementById('best-wave-label'); if(el) el.textContent = bestWaveEver; }
 updateCoinBadge();
