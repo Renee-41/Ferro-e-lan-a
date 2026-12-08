@@ -1,6 +1,6 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
   import {
-    getFirestore, collection, addDoc, getDocs, doc, updateDoc, increment, query, orderBy, limit, serverTimestamp
+    getFirestore, collection, addDoc, getDocs, doc, updateDoc, increment, query, orderBy, limit, serverTimestamp, runTransaction
   } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -16,7 +16,7 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     window.__lb = {
-      db, collection, addDoc, getDocs, doc, updateDoc, increment, query, orderBy, limit, serverTimestamp, ready:true
+      db, collection, addDoc, getDocs, doc, updateDoc, increment, query, orderBy, limit, serverTimestamp, runTransaction, ready:true
     };
   }catch(e){
     window.__lb = { ready:false };

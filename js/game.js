@@ -997,32 +997,98 @@ function buildMyTeamSnapshot(){
     return { champId, name:def.name, element:def.element, level:prog.level||1, stars:prog.stars||1, items:itemNames };
   }).filter(Boolean);
 }
-async function postMyResult(){
-  const statusEl = document.getElementById('leaderboard-status');
-  if(!window.__lb || !window.__lb.ready){ statusEl.textContent = 'Placar indisponível no momento (sem conexão com o banco de dados).'; return; }
+// Local outbox: only results explicitly approved by the player are queued.
+const PENDING_RECORDS_KEY = 'ferroLancaPendingRecordsV1';
+let pendingRecords = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(PENDING_RECORDS_KEY) || '[]');
+  if(Array.isArray(saved)) pendingRecords = saved.filter(r=>r && typeof r.id==='string' && r.payload);
+}catch(e){}
+function persistPendingRecords(){
+  try{ localStorage.setItem(PENDING_RECORDS_KEY, JSON.stringify(pendingRecords)); return true; }
+  catch(e){ console.warn('Não foi possível persistir os recordes pendentes.',e); return false; }
+}
+function queueMyResult(){
   const team = buildMyTeamSnapshot();
-  if(team.length===0){ statusEl.textContent = 'Você ainda não tem nenhum Stack User pra postar — joga uma partida primeiro!'; return; }
+  if(!team.length) throw new Error('Nenhum Stack User para publicar.');
   let playerName = 'Anônimo';
   try{ playerName = localStorage.getItem(PROFILE_NAME_KEY) || 'Anônimo'; }catch(e){}
-  if(!playerName.trim()) playerName = 'Anônimo';
-  statusEl.textContent = 'Postando...';
-  try{
-    const { db, collection, addDoc, serverTimestamp } = window.__lb;
-    const badges = [...matchAchievements].filter(id=>ACHIEVEMENTS[id]).map(id=>ACHIEVEMENTS[id].icon);
-    await addDoc(collection(db, 'leaderboard'), {
-      playerName: playerName.slice(0,24),
-      maxWave: personalRecords.maxWave || 0,
+  const record = {
+    id: 'run-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),
+    payload: {
+      playerName: playerName.trim().slice(0,24) || 'Anônimo',
+      maxWave: wave,
       team,
-      badges,
-      likes: 0,
-      createdAt: serverTimestamp()
-    });
-    statusEl.textContent = 'Postado! Já aparece na lista abaixo.';
-    renderLeaderboard();
-  }catch(e){
-    statusEl.textContent = 'Não deu pra postar agora — tenta de novo daqui a pouco.';
-    console.error(e);
+      badges: [...matchAchievements].filter(id=>ACHIEVEMENTS[id]).map(id=>ACHIEVEMENTS[id].icon),
+      likes: 0
+    }
+  };
+  pendingRecords.push(record);
+  persistPendingRecords();
+  return record;
+}
+const recordWrites = new Map();
+function postMyResult(record){
+  if(recordWrites.has(record.id)) return recordWrites.get(record.id);
+  const work = (async ()=>{
+    if(!window.__lb?.ready) throw new Error('Placar indisponível: conexão com Firebase não iniciada.');
+    const {db, doc, runTransaction, serverTimestamp} = window.__lb;
+    const ref = doc(db,'leaderboard',record.id);
+    // Stable document ID and a transaction avoid duplicate entries after uncertain retries.
+    let timer;
+    try{
+      await Promise.race([
+        runTransaction(db, async tx=>{
+          const existing = await tx.get(ref);
+          if(!existing.exists()) tx.set(ref,{...record.payload,createdAt:serverTimestamp()});
+        }),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Tempo limite de envio. Tente novamente.')),15000);})
+      ]);
+      pendingRecords = pendingRecords.filter(r=>r.id!==record.id);
+      persistPendingRecords();
+      return true;
+    }finally{clearTimeout(timer);}
+  })().finally(()=>recordWrites.delete(record.id));
+  recordWrites.set(record.id,work);
+  return work;
+}
+function publicationError(e){
+  console.error('Falha ao publicar recorde:',e);
+  if(e?.code==='permission-denied') return 'O Firebase recusou a publicação (permissão negada).';
+  return 'Não foi possível confirmar a publicação. Tente novamente.';
+}
+function renderPendingRecordsControl(){
+  const status = document.getElementById('leaderboard-status');
+  let btn = document.getElementById('leaderboard-retry-btn');
+  if(!btn){
+    btn = document.createElement('button');
+    btn.id='leaderboard-retry-btn';
+    btn.className='ghost-btn';
+    btn.style.marginBottom='10px';
+    status.insertAdjacentElement('afterend',btn);
   }
+  btn.hidden = pendingRecords.length===0;
+  btn.textContent = 'Tentar publicar recordes pendentes ('+pendingRecords.length+')';
+  btn.onclick = async ()=>{
+    btn.disabled=true;
+    let failures=0;
+    try{
+      for(const record of [...pendingRecords]){
+        try{await postMyResult(record);}catch(e){failures++;publicationError(e);}
+      }
+      await renderLeaderboard();
+      showAppToast(failures?'Alguns recordes continuam pendentes. Tente novamente.':'Recordes publicados com sucesso!',6000);
+    }finally{btn.disabled=false;renderPendingRecordsControl();}
+  };
+}
+function formatLeaderboardDate(timestamp){
+  try{
+    const date = timestamp?.toDate?.();
+    if(!date || !Number.isFinite(date.getTime())) return 'Data de publicação indisponível';
+    return new Intl.DateTimeFormat('pt-BR',{
+      dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'
+    }).format(date)+' (Brasília)';
+  }catch(e){return 'Data de publicação indisponível';}
 }
 async function likeEntry(entryId, btnEl){
   if(!window.__lb || !window.__lb.ready) return;
@@ -1042,7 +1108,14 @@ async function likeEntry(entryId, btnEl){
   }
 }
 
+function escapeLeaderboardText(value){
+  return String(value).replace(/[&<>"']/g, char=>({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+}
+
 async function renderLeaderboard(){
+  renderPendingRecordsControl();
   const listEl = document.getElementById('leaderboard-list');
   const statusEl = document.getElementById('leaderboard-status');
   if(!window.__lb || !window.__lb.ready){
@@ -1062,23 +1135,25 @@ async function renderLeaderboard(){
       const data = d.data();
       const id = d.id;
       const alreadyLiked = liked.has(id);
-      const teamHtml = (data.team||[]).map(u=>`
+      const teamHtml = (Array.isArray(data.team) ? data.team : [])
+        .filter(u=>u && typeof u.element==='string').map(u=>`
         <div style="padding:6px 8px; background:rgba(0,0,0,0.2); border:1px solid #3a3f47; border-radius:4px; font-size:11px;">
-          <span class="champ-tag elem-${u.element}" style="margin-right:6px;">${u.element.toUpperCase()}</span>
-          <strong>${u.name}</strong> — ${starIcons(u.stars)} Nv.${u.level}
-          ${u.items.length ? `<div style="color:var(--gold); margin-top:2px;">🎒 ${u.items.join(', ')}</div>` : '<div style="color:var(--steel); margin-top:2px;">Sem itens</div>'}
+          <span class="champ-tag elem-${escapeLeaderboardText(u.element)}" style="margin-right:6px;">${escapeLeaderboardText(u.element.toUpperCase())}</span>
+          <strong>${escapeLeaderboardText(u.name || "Stack User")}</strong> — ${starIcons(Number.isInteger(u.stars) && u.stars >= 1 && u.stars <= MAX_STARS ? u.stars : 1)} Nv.${escapeLeaderboardText(u.level ?? 1)}
+          ${Array.isArray(u.items) && u.items.length ? `<div style="color:var(--gold); margin-top:2px;">🎒 ${escapeLeaderboardText(u.items.join(', '))}</div>` : '<div style="color:var(--steel); margin-top:2px;">Sem itens</div>'}
         </div>
       `).join('');
       return `
         <div style="padding:14px; background:rgba(0,0,0,0.15); border:1px solid #3a3f47; border-radius:6px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <div style="font-family:'Oswald',sans-serif; font-size:15px; color:#eae4d8;">${data.playerName||'Anônimo'}</div>
-            <div style="color:var(--gold); font-family:'JetBrains Mono',monospace; font-size:13px;">🌊 Onda ${data.maxWave||0}</div>
+            <div style="font-family:'Oswald',sans-serif; font-size:15px; color:#eae4d8;">${escapeLeaderboardText(data.playerName||'Anônimo')}</div>
+            <div style="color:var(--gold); font-family:'JetBrains Mono',monospace; font-size:13px;">🌊 Onda ${escapeLeaderboardText(data.maxWave||0)}</div>
           </div>
-          ${(data.badges&&data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${data.badges.join(' ')}</div>` : ''}
+          <div class="subtitle" style="margin-bottom:8px;">Publicado em: ${formatLeaderboardDate(data.createdAt)}</div>
+          ${(Array.isArray(data.badges) && data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${escapeLeaderboardText(data.badges.join(' '))}</div>` : ''}
           <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:10px;">${teamHtml}</div>
-          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${id}" ${alreadyLiked?'disabled':''}>
-            ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${data.likes||0}</span>
+          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}" ${alreadyLiked?'disabled':''}>
+            ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${escapeLeaderboardText(data.likes||0)}</span>
           </button>
         </div>
       `;
@@ -3758,12 +3833,36 @@ function quitToMenu(){
   const detailEl = document.getElementById('post-record-detail');
   detailEl.textContent = `Onda ${wave} — maior onda geral: ${Math.max(wave, bestWaveEver)}. Seu time e itens aparecem no Placar pra todo mundo ver.`;
   overlay.classList.add('show');
-  document.getElementById('post-record-yes').onclick = async ()=>{
-    overlay.classList.remove('show');
-    if(typeof window.postMyResult === 'function') await postMyResult();
-    actuallyQuitToMenu();
+  const yes = document.getElementById('post-record-yes');
+  const no = document.getElementById('post-record-no');
+  let record = null;
+  yes.textContent='Sim, postar';
+  no.textContent='Não';
+  yes.disabled=false;
+  no.disabled=false;
+  yes.onclick = async ()=>{
+    yes.disabled=true;
+    no.disabled=true;
+    yes.textContent='Publicando...';
+    try{
+      checkWaveRecord(wave);
+      if(!record) record=queueMyResult();
+      await postMyResult(record);
+      overlay.classList.remove('show');
+      actuallyQuitToMenu();
+      showScreen('leaderboard');
+      showAppToast('Recorde da onda '+record.payload.maxWave+' publicado!',6000);
+    }catch(e){
+      const saved = record && persistPendingRecords();
+      detailEl.textContent = publicationError(e)+(saved?' Resultado salvo neste navegador; você pode tentar novamente agora ou no Placar.':' Não foi possível salvar o envio localmente. Tente novamente antes de sair.');
+      yes.textContent='Tentar novamente';
+      no.textContent='Sair sem confirmar';
+    }finally{
+      yes.disabled=false;
+      no.disabled=false;
+    }
   };
-  document.getElementById('post-record-no').onclick = ()=>{
+  no.onclick = ()=>{
     overlay.classList.remove('show');
     actuallyQuitToMenu();
   };
