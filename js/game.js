@@ -2591,7 +2591,10 @@ document.getElementById('mode-pvp').addEventListener('click', ()=>{ if(typeof wi
 let teamDraft = [];
 function openTeamSelect(title){
   const prefillSource = editingMidRunSide==='p2' ? teamP2 : teamP1;
-  teamDraft = editingMidRun ? [...prefillSource] : [];
+  const initialSoloTeam = mode==='pve' && !inMatch && owned[currentStarterChamp]
+    ? [currentStarterChamp]
+    : [];
+  teamDraft = editingMidRun ? [...prefillSource] : initialSoloTeam;
   document.getElementById('teamselect-title').textContent = title;
   const cardsEl = document.getElementById('teamselect-cards');
   cardsEl.innerHTML = '';
