@@ -103,6 +103,11 @@ Novos sistemas, personagens, itens, efeitos visuais, melhorias de interface e ex
 
 A branch `main` representa a versão pública estável do jogo.
 
+### Versão pública
+
+Ao preparar uma publicação, atualize a etiqueta `#game-version` nos dois arquivos `index.html` e o valor em `version.json`. A etiqueta identifica a versão carregada e o JSON informa a versão publicada. Atualize também os parâmetros de versão dos arquivos JavaScript e CSS que mudarem para que o navegador carregue a revisão nova.
+
+
 ## Desenvolvimento
 
 Projeto criado e desenvolvido por **Renee-41**.

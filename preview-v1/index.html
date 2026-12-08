@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="./css/style.css">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
 <link rel="stylesheet" href="./css/overhaul-v1-fixes.css?v=original-intro-20260910">
+<link rel="stylesheet" href="../css/game-release.css?v=1.0">
 </head>
 <body>
 
@@ -60,6 +61,17 @@
     <strong style="color:var(--molten);text-transform:uppercase;letter-spacing:1px;font-size:12px;">Notas de atualização</strong>
     <button id="patchnotes-close" style="background:none;border:none;color:var(--steel);font-size:16px;cursor:pointer;line-height:1;">×</button>
   </div>
+
+  <section id="release-notes-v1" class="release-notes" aria-labelledby="release-notes-v1-title">
+    <h3 id="release-notes-v1-title">V1.0 · Atualização de interface e áudio</h3>
+    <ul>
+      <li><strong>Versão do jogo.</strong> A versão aparece junto ao título. Quando houver uma atualização, o jogo avisa e deixa você escolher quando recarregar.</li>
+      <li><strong>Loja.</strong> Personagens e equipamentos agora ficam em um único botão, com as abas <strong>Stacks</strong> e <strong>Itens</strong>.</li>
+      <li><strong>Música de batalha.</strong> A faixa completa <em>Smoldering Resolve</em> começa na primeira rodada. Ao apertar <strong>Press Start</strong>, a trilha da abertura diminui até silenciar.</li>
+      <li><strong>Abertura e áudio.</strong> O botão inicial toca a sequência completa, e <strong>Pular</strong> adianta até o título. Os controles de música e efeitos são independentes e guardam suas preferências.</li>
+      <li><strong>Placar.</strong> Ao confirmar a publicação, o jogo abre o placar. Se o envio falhar, é possível tentar novamente. A lista mostra os 30 melhores resultados.</li>
+    </ul>
+  </section>
 
   <div style="margin-bottom:16px;">
     <strong style="color:var(--gold);font-size:12px;text-transform:uppercase;letter-spacing:1px;">📊 Histórico de equilíbrio (antes → depois, mais recente primeiro)</strong>
@@ -383,13 +395,12 @@
   </ul>
 </div>
 
-<h1>Ferro &amp; Lança</h1>
+<h1>Ferro &amp; Lança <span class="game-version" id="game-version">V1.0</span></h1>
 <div class="subtitle">// tático hexagonal — versão expandida, progresso salvo só nesta sessão (recarregar a página reseta)</div>
 
 <div class="topbar">
   <button class="nav-btn active" data-screen="menu">Menu</button>
   <button class="nav-btn" data-screen="shop">Loja</button>
-  <button class="nav-btn" data-screen="items">Itens</button>
   <button class="nav-btn" data-screen="roster">Meu Time</button>
   <button class="nav-btn" data-screen="recommended">Itens Recomendados</button>
   <button class="nav-btn" data-screen="achievements">Conquistas</button>
@@ -429,7 +440,11 @@
 <!-- SHOP -->
 <div class="screen" id="screen-shop">
   <div class="panel">
-    <h2>Loja de Stack Users</h2>
+    <h2>Loja</h2>
+    <nav class="shop-sections" aria-label="Seções da loja">
+      <button type="button" data-shop-screen="shop" aria-current="true" class="ghost-btn active">Stacks</button>
+      <button type="button" data-shop-screen="items" class="ghost-btn">Itens</button>
+    </nav>
     <div class="grid-cards" id="shop-cards"></div>
   </div>
 </div>
@@ -529,7 +544,11 @@
 <!-- ITEMS -->
 <div class="screen" id="screen-items">
   <div class="panel">
-    <h2>Itens</h2>
+    <h2>Loja</h2>
+    <nav class="shop-sections" aria-label="Seções da loja">
+      <button type="button" data-shop-screen="shop" class="ghost-btn">Stacks</button>
+      <button type="button" data-shop-screen="items" aria-current="true" class="ghost-btn active">Itens</button>
+    </nav>
     <div id="item-class-filters" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
       <button class="ghost-btn item-filter-btn active" data-itemfilter="todos">Todos</button>
       <button class="ghost-btn item-filter-btn" data-itemfilter="tanque">🛡 Tanque</button>
@@ -643,8 +662,10 @@
   </div>
 </div>
 
-<script src="./js/game.js?v=91a2369"></script>
-<script src="./js/camera-controls.js"></script>
+<audio id="battle-music" preload="none" src="../assets/audio/smoldering-resolve.m4a"></audio>
+<script src="./js/game.js?v=1.0"></script>
+<script src="./js/game-version.js?v=1.0" data-version-url="../version.json"></script>
+<script src="./js/camera-controls.js?v=1.0"></script>
 <script src="./js/arena-scene.js"></script>
 </body>
 </html>

@@ -225,7 +225,7 @@
     ['shooter-items','js/shooter-items.js?v=shooter-items-1'],
     ['rupture-endgame','js/rupture-endgame.js?v=rupture-endgame-1'],
     ['cinematic-combat','js/cinematic-combat.js?v=cinematic-combat-2'],
-    ['gameplay-polish','js/gameplay-polish.js?v=gameplay-polish-2'],
+    ['gameplay-polish','js/gameplay-polish.js?v=1.0'],
     ['mobile-ui','js/mobile-ui.js?v=mobile-ux-1']
   ];
   modules.forEach(([key,src])=>{

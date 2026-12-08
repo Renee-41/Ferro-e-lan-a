@@ -1,0 +1,63 @@
+.game-version {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--steel);
+  font: 0.72rem 'JetBrains Mono', monospace;
+  letter-spacing: 0.05em;
+}
+
+.shop-sections {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.shop-sections .active {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
+.game-update-notice {
+  position: fixed;
+  inset: auto 12px 12px auto;
+  z-index: 4100;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid #56525a;
+  border-radius: 6px;
+  background: #20232a;
+  color: #f1e7da;
+  box-shadow: 0 4px 18px #0008;
+  font-size: 0.82rem;
+}
+
+.game-update-notice p {
+  margin: 0 0 8px;
+}
+
+.game-update-notice button + button {
+  margin-left: 6px;
+}
+
+.release-notes {
+  margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid #796742;
+  border-radius: 8px;
+  background: #262218;
+  line-height: 1.5;
+}
+
+.release-notes h3 {
+  margin: 0 0 8px;
+  color: var(--gold);
+}
+
+.release-notes ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.release-notes li + li {
+  margin-top: 6px;
+}
