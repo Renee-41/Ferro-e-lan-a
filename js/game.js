@@ -1108,6 +1108,12 @@ async function likeEntry(entryId, btnEl){
   }
 }
 
+function escapeLeaderboardText(value){
+  return String(value).replace(/[&<>"']/g, char=>({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+}
+
 async function renderLeaderboard(){
   renderPendingRecordsControl();
   const listEl = document.getElementById('leaderboard-list');
@@ -1129,24 +1135,25 @@ async function renderLeaderboard(){
       const data = d.data();
       const id = d.id;
       const alreadyLiked = liked.has(id);
-      const teamHtml = (data.team||[]).map(u=>`
+      const teamHtml = (Array.isArray(data.team) ? data.team : [])
+        .filter(u=>u && typeof u.element==='string').map(u=>`
         <div style="padding:6px 8px; background:rgba(0,0,0,0.2); border:1px solid #3a3f47; border-radius:4px; font-size:11px;">
-          <span class="champ-tag elem-${u.element}" style="margin-right:6px;">${u.element.toUpperCase()}</span>
-          <strong>${u.name}</strong> — ${starIcons(u.stars)} Nv.${u.level}
-          ${u.items.length ? `<div style="color:var(--gold); margin-top:2px;">🎒 ${u.items.join(', ')}</div>` : '<div style="color:var(--steel); margin-top:2px;">Sem itens</div>'}
+          <span class="champ-tag elem-${escapeLeaderboardText(u.element)}" style="margin-right:6px;">${escapeLeaderboardText(u.element.toUpperCase())}</span>
+          <strong>${escapeLeaderboardText(u.name || "Stack User")}</strong> — ${starIcons(Number.isInteger(u.stars) && u.stars >= 1 && u.stars <= MAX_STARS ? u.stars : 1)} Nv.${escapeLeaderboardText(u.level ?? 1)}
+          ${Array.isArray(u.items) && u.items.length ? `<div style="color:var(--gold); margin-top:2px;">🎒 ${escapeLeaderboardText(u.items.join(', '))}</div>` : '<div style="color:var(--steel); margin-top:2px;">Sem itens</div>'}
         </div>
       `).join('');
       return `
         <div style="padding:14px; background:rgba(0,0,0,0.15); border:1px solid #3a3f47; border-radius:6px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <div style="font-family:'Oswald',sans-serif; font-size:15px; color:#eae4d8;">${data.playerName||'Anônimo'}</div>
-            <div style="color:var(--gold); font-family:'JetBrains Mono',monospace; font-size:13px;">🌊 Onda ${data.maxWave||0}</div>
+            <div style="font-family:'Oswald',sans-serif; font-size:15px; color:#eae4d8;">${escapeLeaderboardText(data.playerName||'Anônimo')}</div>
+            <div style="color:var(--gold); font-family:'JetBrains Mono',monospace; font-size:13px;">🌊 Onda ${escapeLeaderboardText(data.maxWave||0)}</div>
           </div>
           <div class="subtitle" style="margin-bottom:8px;">Publicado em: ${formatLeaderboardDate(data.createdAt)}</div>
-          ${(data.badges&&data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${data.badges.join(' ')}</div>` : ''}
+          ${(Array.isArray(data.badges) && data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${escapeLeaderboardText(data.badges.join(' '))}</div>` : ''}
           <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:10px;">${teamHtml}</div>
-          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${id}" ${alreadyLiked?'disabled':''}>
-            ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${data.likes||0}</span>
+          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}" ${alreadyLiked?'disabled':''}>
+            ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${escapeLeaderboardText(data.likes||0)}</span>
           </button>
         </div>
       `;
@@ -3843,6 +3850,7 @@ function quitToMenu(){
       await postMyResult(record);
       overlay.classList.remove('show');
       actuallyQuitToMenu();
+      showScreen('leaderboard');
       showAppToast('Recorde da onda '+record.payload.maxWave+' publicado!',6000);
     }catch(e){
       const saved = record && persistPendingRecords();
