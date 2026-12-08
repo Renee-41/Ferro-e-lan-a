@@ -1,12 +1,12 @@
-const MUSIC_PREFERENCE = 'ferroLancaMusicEnabled';
-const EFFECTS_PREFERENCE = 'ferroLancaEffectsEnabled';
+const MUSIC_PREFERENCE = 'ferroLancaExperimentalMusicEnabled';
+const EFFECTS_PREFERENCE = 'ferroLancaExperimentalEffectsEnabled';
 
 function readAudioPreference(key, fallback){
   try{
     const saved = localStorage.getItem(key);
     if(saved !== null) return saved === 'true';
     if(key === EFFECTS_PREFERENCE){
-      const legacy = localStorage.getItem('ferroLancaSoundPref');
+      const legacy = localStorage.getItem('ferroLancaExperimentalSoundPref');
       if(legacy === '0' || legacy === '1') return legacy === '1';
     }
     return fallback;
@@ -614,7 +614,7 @@ document.getElementById('guided-tutorial-btn').addEventListener('click', ()=>{
 document.getElementById('patchnotes-btn').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.toggle('open');
   document.getElementById('patchnotes-dot').classList.remove('show');
-  try{ localStorage.setItem('ferroLancaNotesReadVersion', GAME_VERSION); }catch(e){}
+  try{ localStorage.setItem('ferroLancaExperimentalNotesReadVersion', GAME_VERSION); }catch(e){}
 });
 document.getElementById('patchnotes-close').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.remove('open');
@@ -828,7 +828,7 @@ let matchStats = {}; // champId -> {damageDealt, damageTaken, kills}
 
 // Recordes pessoais — separados do save normal do jogo (que reseta ao recarregar a página).
 // Ficam guardados de verdade, pro Perfil mostrar o histórico da pessoa.
-const PERSONAL_RECORDS_KEY = 'ferroLancaPersonalRecords';
+const PERSONAL_RECORDS_KEY = 'ferroLancaExperimentalPersonalRecords';
 let personalRecords = { maxWave: 0, maxDamageByChamp: {} };
 try{
   const rawRecords = localStorage.getItem(PERSONAL_RECORDS_KEY);
@@ -987,7 +987,7 @@ function elementSfx(element){
 }
 
 /* ============ CONQUISTAS ============ */
-const ACH_KEY = 'ferroLancaAchievements_v1';
+const ACH_KEY = 'ferroLancaExperimentalAchievements_v1';
 const ACHIEVEMENTS = {
   wave10: {icon:'⚔️', name:'Sobrevivente', desc:'Alcance a onda 10'},
   wave20: {icon:'🛡️', name:'Veterano', desc:'Alcance a onda 20'},
@@ -1021,17 +1021,17 @@ try{
 let matchAchievements = new Set();
 
 let corruptedKillCount = 0;
-try{ corruptedKillCount = parseInt(localStorage.getItem('ferroLancaCorruptedKills')||'0',10) || 0; }catch(e){}
+try{ corruptedKillCount = parseInt(localStorage.getItem('ferroLancaExperimentalCorruptedKills')||'0',10) || 0; }catch(e){}
 function trackCorruptedKill(){
   corruptedKillCount++;
-  try{ localStorage.setItem('ferroLancaCorruptedKills', String(corruptedKillCount)); }catch(e){}
+  try{ localStorage.setItem('ferroLancaExperimentalCorruptedKills', String(corruptedKillCount)); }catch(e){}
   if(corruptedKillCount>=10) unlockAchievement('corrupted_hunter');
 }
 
 /* ============ PERFIL ============ */
-const PROFILE_NAME_KEY = 'ferroLancaPlayerName';
+const PROFILE_NAME_KEY = 'ferroLancaExperimentalPlayerName';
 /* ============ PLACAR (Firestore) ============ */
-const LIKED_ENTRIES_KEY = 'ferroLancaLikedEntries';
+const LIKED_ENTRIES_KEY = 'ferroLancaExperimentalLikedEntries';
 function getLikedEntries(){
   try{ return new Set(JSON.parse(localStorage.getItem(LIKED_ENTRIES_KEY) || '[]')); }catch(e){ return new Set(); }
 }
@@ -1050,7 +1050,7 @@ function buildMyTeamSnapshot(){
   }).filter(Boolean);
 }
 // Local outbox: only results explicitly approved by the player are queued.
-const PENDING_RECORDS_KEY = 'ferroLancaPendingRecordsV1';
+const PENDING_RECORDS_KEY = 'ferroLancaExperimentalPendingRecordsV1';
 let pendingRecords = [];
 try {
   const saved = JSON.parse(localStorage.getItem(PENDING_RECORDS_KEY) || '[]');
@@ -1354,7 +1354,7 @@ function computeTeamSuggestion(teamIds){
 }
 let suggestionsEnabled = true;
 try{
-  const savedPref = localStorage.getItem('ferroLancaSuggestionsEnabled');
+  const savedPref = localStorage.getItem('ferroLancaExperimentalSuggestionsEnabled');
   if(savedPref!==null) suggestionsEnabled = savedPref==='1';
 }catch(e){}
 function setSuggestionsEnabled(on){
@@ -1363,7 +1363,7 @@ function setSuggestionsEnabled(on){
   btn.classList.toggle('on', on);
   btn.textContent = on ? 'Ligado' : 'Desligado';
   btn.title = on ? 'Sugestões de time (ligadas)' : 'Sugestões de time (desligadas)';
-  try{ localStorage.setItem('ferroLancaSuggestionsEnabled', on?'1':'0'); }catch(e){}
+  try{ localStorage.setItem('ferroLancaExperimentalSuggestionsEnabled', on?'1':'0'); }catch(e){}
   if(!on) document.getElementById('suggestion-popup').classList.remove('show');
 }
 document.getElementById('suggestions-toggle-btn').addEventListener('click', ()=> setSuggestionsEnabled(!suggestionsEnabled));
@@ -1392,7 +1392,7 @@ const GAME_VERSION = document.getElementById('game-version').textContent.trim();
 // Bolinha de "não lido" nas Notas — diferente do aviso acima, essa mostra até pra quem
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
 try{
-  const notesReadVersion = localStorage.getItem('ferroLancaNotesReadVersion');
+  const notesReadVersion = localStorage.getItem('ferroLancaExperimentalNotesReadVersion');
   if(notesReadVersion !== GAME_VERSION){
     document.getElementById('patchnotes-dot').classList.add('show');
   }
@@ -3853,7 +3853,7 @@ function endPvpRoundAndContinue(){
 
 /* ============ SALVAR / CONTINUAR PARTIDA (Contra Bot) ============ */
 // Salva só em pontos seguros (início de cada onda) — não tenta gravar o estado vivo de uma luta em andamento.
-const SAVE_KEY = 'ferroLancaSave_v1';
+const SAVE_KEY = 'ferroLancaExperimentalSave_v1';
 
 function saveGameSnapshot(){
   if(mode!=='pve') return;
@@ -3946,44 +3946,8 @@ function hardResetProgress(){
 }
 
 function quitToMenu(){
-  if(mode!=='pve'){ actuallyQuitToMenu(); return; }
-  const overlay = document.getElementById('post-record-overlay');
-  const detailEl = document.getElementById('post-record-detail');
-  detailEl.textContent = `Onda ${wave} — maior onda geral: ${Math.max(wave, bestWaveEver)}. Seu time e itens aparecem no Placar pra todo mundo ver.`;
-  overlay.classList.add('show');
-  const yes = document.getElementById('post-record-yes');
-  const no = document.getElementById('post-record-no');
-  let record = null;
-  yes.textContent='Sim, postar';
-  no.textContent='Não';
-  yes.disabled=false;
-  no.disabled=false;
-  yes.onclick = async ()=>{
-    yes.disabled=true;
-    no.disabled=true;
-    yes.textContent='Publicando...';
-    try{
-      checkWaveRecord(wave);
-      if(!record) record=queueMyResult();
-      await postMyResult(record);
-      overlay.classList.remove('show');
-      actuallyQuitToMenu();
-      showScreen('leaderboard');
-      showAppToast('Recorde da onda '+record.payload.maxWave+' publicado!',6000);
-    }catch(e){
-      const saved = record && persistPendingRecords();
-      detailEl.textContent = publicationError(e)+(saved?' Resultado salvo neste navegador; você pode tentar novamente agora ou no Placar.':' Não foi possível salvar o envio localmente. Tente novamente antes de sair.');
-      yes.textContent='Tentar novamente';
-      no.textContent='Sair sem confirmar';
-    }finally{
-      yes.disabled=false;
-      no.disabled=false;
-    }
-  };
-  no.onclick = ()=>{
-    overlay.classList.remove('show');
-    actuallyQuitToMenu();
-  };
+  if(mode==='pve') checkWaveRecord(wave);
+  actuallyQuitToMenu();
 }
 function actuallyQuitToMenu(){
   stopBattleMusic();

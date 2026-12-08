@@ -13,7 +13,7 @@
 <script src="./js/analytics.js"></script>
 <!-- Firebase (Firestore) — usado só pro Placar (leaderboard). Precisa de internet pra funcionar;
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
-<script type="module" src="./js/firebase.js"></script>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./css/style.css">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
@@ -405,7 +405,7 @@
   <button class="nav-btn" data-screen="recommended">Itens Recomendados</button>
   <button class="nav-btn" data-screen="achievements">Conquistas</button>
   <button class="nav-btn" data-screen="profile">Perfil</button>
-  <button class="nav-btn" data-screen="leaderboard">🏆 Placar</button>
+  <button class="nav-btn" data-screen="leaderboard" hidden style="display:none">🏆 Placar</button>
   <button class="nav-btn" data-screen="settings">⚙️ Configurações</button>
   <button class="nav-btn" data-screen="battle" id="nav-battle-btn" style="display:none;">Batalha</button>
   <div class="coin-badge">🪙 <span id="coin-count">0</span> moedas</div>
