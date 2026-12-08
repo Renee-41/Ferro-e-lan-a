@@ -4,7 +4,12 @@ const EFFECTS_PREFERENCE = 'ferroLancaEffectsEnabled';
 function readAudioPreference(key, fallback){
   try{
     const saved = localStorage.getItem(key);
-    return saved === null ? fallback : saved === 'true';
+    if(saved !== null) return saved === 'true';
+    if(key === EFFECTS_PREFERENCE){
+      const legacy = localStorage.getItem('ferroLancaSoundPref');
+      if(legacy === '0' || legacy === '1') return legacy === '1';
+    }
+    return fallback;
   }catch(e){ return fallback; }
 }
 
@@ -35,6 +40,8 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   const volSlider = document.getElementById('intro-volume-slider');
   const soundHint = document.getElementById('intro-sound-hint');
   const pressStartBtn = document.getElementById('intro-press-start-btn');
+  if(pressStartBtn) pressStartBtn.disabled = true;
+  if(soundHint) soundHint.hidden = true;
   const overallFade = document.getElementById('intro-overall-fade');
 
   // música já vem cortada certinha (começa em 0:00 = o antigo 1:43) — toca do
@@ -279,18 +286,18 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     seekWebAudioTo(CLIMAX_AT);
     triggerClimax();
   }
+  const skipIntroBtn = document.createElement('button');
   if(preshow){
-    const skipIntroBtn = document.createElement('button');
     skipIntroBtn.id = 'intro-skip-btn';
     skipIntroBtn.type = 'button';
     skipIntroBtn.textContent = 'Pular';
     skipIntroBtn.setAttribute('aria-label','Pular introdução');
     preshow.appendChild(skipIntroBtn);
     skipIntroBtn.style.visibility = 'hidden';
+    skipIntroBtn.disabled = true;
     skipIntroBtn.addEventListener('click', (e)=>{
       e.preventDefault();
       e.stopPropagation();
-      tryPlayAudio();
       skipToClimax();
     });
   }
@@ -320,6 +327,8 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   function triggerClimax(){
     titleTriggered = true;
+    skipIntroBtn.disabled = true;
+    skipIntroBtn.style.visibility = 'hidden';
     introBattleActive = true;
     splashEl.style.opacity = '0';
     if(introScreen) introScreen.style.display = 'flex';
@@ -333,13 +342,17 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
       setTimeout(()=> glowWrap.classList.add('show'), BG_REVEAL_DELAY);
     }
     setTimeout(()=>{
-      if(pressStartBtn) pressStartBtn.classList.add('show');
+      if(pressStartBtn){
+        pressStartBtn.disabled = false;
+        pressStartBtn.classList.add('show');
+      }
     }, PRESS_START_DELAY);
   }
 
   if(pressStartBtn){
     pressStartBtn.addEventListener('click', ()=>{
-      if(introEnded) return;
+      if(!titleTriggered || introEnded) return;
+      pressStartBtn.disabled = true;
       const rect = pressStartBtn.getBoundingClientRect();
       triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
       spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
@@ -406,8 +419,6 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     const safeOffset = Math.max(0, Math.min(offsetSeconds, audioBuffer.duration - 0.05));
     try{ sourceNode.start(0, safeOffset); }catch(e){ return false; }
     audioIsPlaying = true;
-    if(!introStarted) beginIntro();
-    if(soundHint) soundHint.style.opacity = '0';
     return true;
   }
 
@@ -468,24 +479,20 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   entry.textContent = 'Toque aqui para começar';
   entry.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100;min-height:48px;padding:14px 28px;border:1px solid #b89a62;border-radius:4px;background:#17130f;color:#f4dfb2;font:inherit;cursor:pointer;white-space:nowrap;touch-action:manipulation';
   if(preshow) preshow.appendChild(entry);
-  let fallbackTimer;
   function beginIntro(){
     if(introStarted) return;
     introStarted = true;
-    clearTimeout(fallbackTimer);
     clockStart = performance.now();
     entry.remove();
-    const skip = document.getElementById('intro-skip-btn');
-    if(skip) skip.style.visibility = '';
+    skipIntroBtn.disabled = false;
+    skipIntroBtn.style.visibility = '';
     tickInterval = setInterval(tick, 200);
     tick();
   }
   entry.addEventListener('click', ()=>{
     if(introStarted) return;
-    if(!musicEnabled){ beginIntro(); return; }
-    entry.textContent = 'Carregando…';
+    beginIntro();
     tryPlayAudio();
-    if(!introStarted && !fallbackTimer) fallbackTimer = setTimeout(beginIntro, 2500);
   });
 
   const tick = ()=>{

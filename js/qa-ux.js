@@ -4,7 +4,6 @@
   window.__ferroQaUxV1=true;
 
   const CLT_KEY='ferroLancaCltMode';
-  const SOUND_KEY='ferroLancaSoundPref';
   let cltMode=false;
   try{ cltMode=localStorage.getItem(CLT_KEY)==='1'; }catch(_){ }
 
@@ -76,43 +75,6 @@
       if(b) show(b.dataset.qaProfileTab);
     });
     show('profile');
-  }
-
-  function moveSoundToSettings(){
-    const settings=document.querySelector('#screen-settings .panel > div');
-    const btn=document.getElementById('sound-toggle-btn');
-    if(!settings||!btn||document.getElementById('qa-sound-card')) return;
-    const card=document.createElement('div');
-    card.id='qa-sound-card';
-    card.className='qa-settings-card';
-    card.innerHTML=`<div><div style="font-family:'Oswald',sans-serif;font-size:14px;color:#eae4d8;">Som do jogo</div><div class="subtitle" style="margin:2px 0 0;">Começa ligado ao iniciar uma partida. Desative aqui se preferir jogar sem som.</div></div>`;
-    card.appendChild(btn);
-    settings.insertBefore(card,settings.firstChild);
-
-    const saved=(()=>{ try{return localStorage.getItem(SOUND_KEY);}catch(_){return null;} })();
-    if(saved==='0'){
-      try{ if(typeof setSoundEnabled==='function') setSoundEnabled(false); }catch(_){ }
-    }
-
-    btn.addEventListener('click',()=>{
-      setTimeout(()=>{
-        try{ localStorage.setItem(SOUND_KEY,soundEnabled?'1':'0'); }catch(_){ }
-      },0);
-    });
-
-    ['mode-pve','mode-pvp','mode-continue'].forEach(id=>{
-      const el=document.getElementById(id);
-      if(!el) return;
-      el.addEventListener('click',()=>{
-        let pref=null;
-        try{ pref=localStorage.getItem(SOUND_KEY); }catch(_){ }
-        if(pref==='0') return;
-        try{
-          if(typeof setSoundEnabled==='function') setSoundEnabled(true);
-          localStorage.setItem(SOUND_KEY,'1');
-        }catch(_){ }
-      },true);
-    });
   }
 
   const CLASS_SHORT={
@@ -219,7 +181,6 @@
 
   renameItemShop();
   buildUnifiedProfile();
-  moveSoundToSettings();
   installCltSetting();
 
   try{
