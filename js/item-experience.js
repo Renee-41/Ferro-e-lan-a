@@ -226,7 +226,7 @@
       e.preventDefault();
       const tileEl=e.target.closest('.inv-tile');
       if(typeof mobileEquipMode!=='undefined' && mobileEquipMode){
-        showItem(itemId); return;
+        return basePointerDown(e,itemId,renderTargetKey);
       }
       const sx=e.clientX, sy=e.clientY; let started=false;
       function move(ev){

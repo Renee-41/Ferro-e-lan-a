@@ -362,7 +362,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
       if(overallFade) overallFade.classList.add('show');
       setTimeout(()=>{
         endIntroSequence();
-        document.getElementById('mobile-mode-ask-overlay').classList.add('show');
+        if(readMobileEquipPreference()===null) document.getElementById('mobile-mode-ask-overlay').classList.add('show');
       }, 850);
     });
   }
@@ -1368,7 +1368,14 @@ function setSuggestionsEnabled(on){
 }
 document.getElementById('suggestions-toggle-btn').addEventListener('click', ()=> setSuggestionsEnabled(!suggestionsEnabled));
 
-function setMobileEquipMode(on){
+const MOBILE_EQUIP_KEY = 'ferroLancaExperimentalMobileEquip';
+function readMobileEquipPreference(){
+  try{ return localStorage.getItem(MOBILE_EQUIP_KEY); }catch(e){ return null; }
+}
+function setMobileEquipMode(on, remember=true){
+  if(remember){
+    try{ localStorage.setItem(MOBILE_EQUIP_KEY, on?'1':'0'); }catch(e){}
+  }
   mobileEquipMode = on;
   const btn = document.getElementById('mobile-mode-toggle-btn');
   btn.textContent = mobileEquipMode ? 'Ligado' : 'Desligado';
@@ -1388,6 +1395,13 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
+const EXPERIMENTAL_BUILD = 'adr-etapa1-qa1';
+const buildLabel = document.getElementById('game-version');
+const experimentalLabel = document.createElement('span');
+experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
+buildLabel.after(experimentalLabel);
+buildLabel.closest('h1').nextElementSibling.textContent =
+  'Contra Bot salva durante a preparação. Recarregar durante o combate encerra a tentativa.';
 
 // Bolinha de "não lido" nas Notas — diferente do aviso acima, essa mostra até pra quem
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
@@ -1404,6 +1418,7 @@ document.getElementById('mobile-mode-ask-yes').addEventListener('click', ()=>{
   showAppToast('📱 O modo de celular foi ativado — você pode trocar isso nas Configurações.');
 });
 document.getElementById('mobile-mode-ask-no').addEventListener('click', ()=>{
+  setMobileEquipMode(false);
   document.getElementById('mobile-mode-ask-overlay').classList.remove('show');
 });
 
@@ -1543,7 +1558,6 @@ renderSoundEnabled();
 
 function updateBestWaveDisplay(){ const el = document.getElementById('best-wave-label'); if(el) el.textContent = bestWaveEver; }
 updateCoinBadge();
-refreshContinueCard();
 
 /* ============ SHOP ============ */
 // Adiciona um Stack User recém-comprado direto no time ativo (sem precisar de "ajustar equipe" separado).
@@ -2016,6 +2030,7 @@ function renderRoster(){
       <div class="champ-stats" style="margin-top:6px;">Itens (até 3): <strong style="color:var(--gold);">${equippedNames.length?equippedNames.join(', '):'Nenhum'}</strong>${prog.relicId?` · Relíquia: <strong style="color:var(--gold);">${ITEM_CATALOG[prog.relicId].name}</strong>`:''}</div>
       ${slotsHtml}
     `;
+    card.addEventListener('click', e=>equipSelectedOnCard(e, card));
     el.appendChild(card);
   });
   el.querySelectorAll('[data-equip-slot]').forEach(slotEl=>{
@@ -2094,7 +2109,13 @@ function renderInventoryPanel(gridId){
   const grid = document.getElementById(gridId);
   if(!grid) return;
   grid.dataset.renderTarget = gridId==='position-inventory-grid' ? 'position' : 'roster';
+  if(selectedInventoryItem?.tileEl.parentElement===grid) selectedInventoryItem = null;
   grid.innerHTML = '';
+  if(gridId==='position-inventory-grid'){
+    document.querySelector('#screen-position .subtitle').textContent = mobileEquipMode
+      ? 'Para equipar, toque no item e depois em um slot compatível. Toque novamente no item para cancelar. Para posicionar, toque no Stack User e depois no hexágono.'
+      : 'Arraste um item até um slot para equipar. Para posicionar, selecione o Stack User e depois o hexágono.';
+  }
   const entries = Object.entries(itemInventory).filter(([iid,count])=>count>0 && ITEM_CATALOG[iid]);
   if(entries.length===0){
     grid.innerHTML = '<div class="inv-empty-msg">Nenhum item livre no momento — compre na Loja.</div>';
@@ -2104,7 +2125,7 @@ function renderInventoryPanel(gridId){
     const tile = document.createElement('div');
     tile.className = 'inv-tile';
     tile.dataset.itemId = iid;
-    tile.title = ITEM_CATALOG[iid].name + ' — clique pra vender, ou arraste pra equipar';
+    tile.title = ITEM_CATALOG[iid].name + (mobileEquipMode ? ' — toque para selecionar ou cancelar' : ' — clique pra vender, ou arraste pra equipar');
     tile.innerHTML = itemIconSVG(iid, 24) + `<span class="inv-count">${count}</span>`;
     tile.addEventListener('pointerdown', (e)=> onInvTilePointerDown(e, iid, grid.dataset.renderTarget));
     grid.appendChild(tile);
@@ -2120,12 +2141,12 @@ const RELIC_SELL_XP = 30; // XP total dado ao vender uma relíquia de chefe, div
 
 let mobileEquipMode = false;
 let selectedInventoryItem = null; // { itemId, renderTargetKey } — usado só no modo celular
+setMobileEquipMode(readMobileEquipPreference()==='1', false);
 function onInvTileClickSelect(itemId, tileEl, renderTargetKey){
   if(selectedInventoryItem && selectedInventoryItem.itemId===itemId && selectedInventoryItem.tileEl===tileEl){
-    // tocou de novo no mesmo item já selecionado — cancela a seleção e abre a venda
+    // Um segundo toque cancela a seleção.
     selectedInventoryItem = null;
     document.querySelectorAll('.inv-tile.selected-for-equip').forEach(t=>t.classList.remove('selected-for-equip'));
-    openSellFlow(itemId);
     return;
   }
   document.querySelectorAll('.inv-tile.selected-for-equip').forEach(t=>t.classList.remove('selected-for-equip'));
@@ -2141,7 +2162,16 @@ function tryEquipSelectedItem(slotEl){
     selectedInventoryItem = null;
     renderFn();
   }
-  return equipped;
+  else showAppToast('Selecione um slot compatível com o equipamento.');
+  return true;
+}
+function equipSelectedOnCard(event, card){
+  if(!selectedInventoryItem || event.target.closest('.equip-slot')) return false;
+  const selector = ITEM_CATALOG[selectedInventoryItem.itemId].isRelic ? '[data-equip-relic]' : '[data-equip-slot]:not(.filled)';
+  const slot = card.querySelector(selector);
+  if(slot) return tryEquipSelectedItem(slot);
+  showAppToast('Selecione um slot compatível para substituir o equipamento.');
+  return true;
 }
 function onInvTilePointerDown(e, itemId, renderTargetKey){
   e.preventDefault();
@@ -3305,7 +3335,7 @@ function renderPositionScreen(){
     chip.className = 'champ-card bg-'+def.element + (posSelectedChamp===cid ? ' selected' : '');
     chip.innerHTML = `<div class="champ-name">${def.name}</div><span class="champ-tag elem-${def.element}">${def.element.toUpperCase()}</span>${buildEquipSlotsHtml(cid)}`;
     chip.addEventListener('click', (e)=>{
-      if(e.target.closest('.equip-slot')) return; // clique num slot não seleciona pra posicionar
+      if(e.target.closest('.equip-slot') || equipSelectedOnCard(e, chip)) return;
       posSelectedChamp = (posSelectedChamp===cid ? null : cid);
       renderPositionScreen();
     });
@@ -3676,7 +3706,7 @@ function startPveRun(){
     hasSeenBattleTutorial = true;
     setTimeout(()=> startGuidedTutorial(TUTORIAL_STEPS_BATTLE), 400);
   }
-  saveGameSnapshot();
+  lastWonWave = 0;
 }
 const BORROWED_POWER_NAMES = {
   lanca: 'lança da Ferrha', ima: 'magnetização da Ímã', perfuro: 'perfuração da Voss', rajada: 'rajada da Nyx',
@@ -3857,26 +3887,39 @@ function endPvpRoundAndContinue(){
 /* ============ SALVAR / CONTINUAR PARTIDA (Contra Bot) ============ */
 // Salva só em pontos seguros (início de cada onda) — não tenta gravar o estado vivo de uma luta em andamento.
 const SAVE_KEY = 'ferroLancaExperimentalSave_v1';
+const PREP_SAVE_KEY = 'ferroLancaExperimentalPrep_v2';
+let safePrep = false;
+let lastWonWave = 0;
+refreshContinueCard();
+window.addEventListener('pagehide', ()=>saveGameSnapshot());
 
 function saveGameSnapshot(){
-  if(mode!=='pve') return;
+  if(mode!=='pve' || !safePrep) return;
   const snapshot = {
-    wave, teamP1, owned, coins, itemInventory, teamP1Positions,
+    wave: lastWonWave + 1, lastWonWave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
     activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats,
+    currentEnemyCount, jedegarProgress, banterNextRoundPve,
+    newcomerChamps:[...newcomerChamps], activeXpDebuffs,
+    pendingXpDebuffChamp, matchAchievements:[...matchAchievements],
   };
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
+  try{ localStorage.setItem(PREP_SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
 }
 
 function loadGameSnapshot(){
   try{
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const raw = localStorage.getItem(PREP_SAVE_KEY);
+    const snap = raw ? JSON.parse(raw) : null;
+    return snap && Number.isInteger(snap.wave) && snap.wave===snap.lastWonWave+1
+      && Array.isArray(snap.teamP1) && snap.teamP1.length>0
+      && snap.teamP1.every(id=>CHAMPION_CATALOG[id] && snap.owned?.[id])
+      && Number.isFinite(snap.coins) && snap.itemInventory ? snap : null;
   }catch(e){ return null; }
 }
 
 function clearGameSnapshot(){
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  safePrep = false;
+  try{ localStorage.removeItem(PREP_SAVE_KEY); localStorage.removeItem(SAVE_KEY); }catch(e){}
   refreshContinueCard();
 }
 
@@ -3898,6 +3941,15 @@ function resumeSavedGame(){
   if(typeof window.stopIntroMusic === 'function') window.stopIntroMusic();
   mode = 'pve'; testMode = false; TEAM_MAX = 3;
   wave = snap.wave;
+  lastWonWave = snap.lastWonWave;
+  safePrep = true;
+  currentEnemyCount = snap.currentEnemyCount ?? 3;
+  jedegarProgress = snap.jedegarProgress || {};
+  banterNextRoundPve = snap.banterNextRoundPve || {};
+  newcomerChamps = new Set(snap.newcomerChamps || []);
+  activeXpDebuffs = snap.pendingXpDebuffChamp ? [snap.pendingXpDebuffChamp] : snap.activeXpDebuffs || [];
+  pendingXpDebuffChamp = null;
+  matchAchievements = new Set(snap.matchAchievements || []);
   teamP1 = snap.teamP1;
   owned = snap.owned;
   coins = snap.coins;
@@ -3989,6 +4041,9 @@ function buildMatchReport(){
     }));
   return {
     version: GAME_VERSION,
+    build: EXPERIMENTAL_BUILD,
+    lastWonWave,
+    result: 'defeat',
     wave,
     bestWave: bestWaveEver,
     team: buildMyTeamSnapshot(),
@@ -5705,6 +5760,9 @@ function hideGlobalPrepTimer(){
   if(badge){ badge.style.display = 'none'; badge.classList.remove('danger'); }
 }
 function startPrepTimer(){
+  lastWonWave = wave;
+  safePrep = mode==='pve';
+  saveGameSnapshot();
   const overlay = document.getElementById('prep-overlay');
   const timerEl = document.getElementById('prep-timer');
   document.querySelector('#prep-overlay h3').textContent = 'Próxima rodada em';
@@ -5759,6 +5817,7 @@ function finishPrep(){
 }
 
 function finishPrepContinue(){
+  clearGameSnapshot();
   setMenuLocked(true);
   const fade = document.getElementById('wave-transition-fade');
   fade.style.opacity = '1';
@@ -5781,7 +5840,7 @@ function finishPrepContinue(){
     battleActive = true;
     startBattleMusic();
     showScreen('battle');
-    saveGameSnapshot();
+    startBattleLoopIfNeeded();
     setTimeout(()=>{ fade.style.opacity = '0'; }, 60);
   }, 380);
 }
