@@ -312,7 +312,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   }
 
   function applyRampedVolume(elapsed){
-    if(!gainNode) return;
+    if(!gainNode || introMusicFading) return;
     let ramp;
     if(elapsed < WAIT_DURATION){
       const progress = Math.min(1, Math.max(0, elapsed / WAIT_DURATION));
@@ -353,6 +353,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     pressStartBtn.addEventListener('click', ()=>{
       if(!titleTriggered || introEnded) return;
       pressStartBtn.disabled = true;
+      window.stopIntroMusic(1600);
       const rect = pressStartBtn.getBoundingClientRect();
       triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
       spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
@@ -422,9 +423,11 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     return true;
   }
 
-  // usado quando a partida de verdade começa — a música do lobby não faz sentido continuar
-  // tocando durante a batalha, então some com um fade curtinho em vez de cortar seco.
+  // Press Start encerra a trilha da abertura com um fade.
+  let introMusicFading = false;
   window.stopIntroMusic = function(fadeMs){
+    if(introMusicFading) return;
+    introMusicFading = true;
     if(!audioIsPlaying || !sourceNode) return;
     fadeMs = fadeMs || 600;
     try{
@@ -442,14 +445,14 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   let audioUnlockRequested = false;
   function tryPlayAudio(){
-    if(!musicEnabled) return;
+    if(!musicEnabled || introMusicFading) return;
     audioUnlockRequested = true;
     if(audioIsPlaying) return;
     if(!decodingStarted){ initWebAudio(); }
     if(!audioCtx) return;
 
     const startWhenReady = ()=>{
-      if(audioIsPlaying || !musicEnabled) return;
+      if(audioIsPlaying || !musicEnabled || introMusicFading) return;
       if(webAudioReady) startWebAudioAt(currentIntroElapsed());
     };
 
@@ -588,7 +591,7 @@ function endGuidedTutorial(){
 
 const TUTORIAL_STEPS_MENU = [
   {selector:'[data-screen="shop"]', title:'Loja', text:'Clique aqui — é a loja onde você compra Stack Users novos e cópias pra evoluir de estrela. Só funciona durante uma partida.'},
-  {selector:'[data-screen="items"]', title:'Itens', text:'Aqui você compra itens e equipa até 3 em cada Stack User. Alguns itens combinam dois mais fracos num mais forte.'},
+  {selector:'[data-screen="shop"]', title:'Itens', text:'Na aba Itens da Loja, você compra itens e equipa até 3 em cada Stack User. Alguns itens combinam dois mais fracos num mais forte.'},
   {selector:'[data-screen="recommended"]', title:'Itens Recomendados', text:'Não sabe o que comprar? Aqui tem sugestão de build pra cada personagem.'},
   {selector:'[data-screen="roster"]', title:'Meu Time', text:'Veja todos os Stack Users que você já possui, com nível e estrelas.'},
   {selector:'#mode-pve', title:'Contra Bot', text:'O modo principal: sobreviva a ondas de inimigos cada vez mais fortes, ganhando moedas e XP pelo caminho.'},
@@ -857,7 +860,8 @@ function showScreen(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById('screen-'+id).classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
-  const navBtn = document.querySelector(`.nav-btn[data-screen="${id}"]`);
+  const navScreen = id === 'items' ? 'shop' : id;
+  const navBtn = document.querySelector(`.nav-btn[data-screen="${navScreen}"]`);
   if(navBtn) navBtn.classList.add('active');
 }
 function setMenuLocked(locked){
@@ -887,6 +891,15 @@ document.querySelectorAll('.nav-btn').forEach(btn=>{
     showScreen(s);
   });
 });
+document.querySelectorAll('[data-shop-screen]').forEach(button=>{
+  button.addEventListener('click', ()=>{
+    const screen = button.dataset.shopScreen;
+    if(screen === 'shop') renderShop();
+    else renderItems();
+    showScreen(screen);
+  });
+});
+
 function updateCoinBadge(){
   document.getElementById('coin-count').textContent = testMode ? '∞' : coins;
   if(!testMode && coins>=1000) unlockAchievement('rich');
@@ -1374,18 +1387,7 @@ function showAppToast(message, durationMs){
   appToastTimer = setTimeout(()=> toast.classList.remove('show'), durationMs || 4000);
 }
 
-// Aviso de atualização — só dispara pra quem JÁ tinha jogado numa versão anterior
-// (não incomoda quem tá abrindo o jogo pela primeira vez). Não é obrigatório recarregar.
-const GAME_VERSION = 'v2026-pillar-destructible-2';
-try{
-  const seenVersion = localStorage.getItem('ferroLancaSeenVersion');
-  if(seenVersion && seenVersion !== GAME_VERSION){
-    setTimeout(()=>{
-      showAppToast('🔄 Tem uma atualização nova disponível! Quando terminar sua partida, recarregue a página pra receber as novidades (não é obrigatório).', 10000);
-    }, 2500);
-  }
-  localStorage.setItem('ferroLancaSeenVersion', GAME_VERSION);
-}catch(e){}
+const GAME_VERSION = document.getElementById('game-version').textContent.trim();
 
 // Bolinha de "não lido" nas Notas — diferente do aviso acima, essa mostra até pra quem
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
@@ -1483,10 +1485,34 @@ function renderAudioToggle(button, enabled){
   button.classList.toggle('on', enabled);
 }
 
-const musicToggle = addAudioSetting('Música', 'Trilha da abertura.', ()=>{
+const battleMusic = document.getElementById('battle-music');
+let battleMusicActive = false;
+battleMusic.volume = 0.3;
+
+function playBattleMusic(){
+  if(battleMusicActive && musicEnabled && !battleMusic.ended){
+    battleMusic.play().catch(()=>{});
+  }
+}
+
+function startBattleMusic(){
+  if(battleMusicActive) return;
+  battleMusicActive = true;
+  playBattleMusic();
+}
+
+function stopBattleMusic(){
+  battleMusicActive = false;
+  battleMusic.pause();
+  battleMusic.currentTime = 0;
+}
+
+const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partidas.',  ()=>{
   musicEnabled = !musicEnabled;
   saveAudioPreference(MUSIC_PREFERENCE, musicEnabled);
   renderAudioToggle(musicToggle, musicEnabled);
+  if(musicEnabled) playBattleMusic();
+  else battleMusic.pause();
   document.dispatchEvent(new Event('ferro-lanca-music-change'));
 });
 
@@ -3640,6 +3666,7 @@ function startPveRun(){
   showScreen('battle');
   startBattleLoopIfNeeded();
   battleActive = true;
+  startBattleMusic();
   document.getElementById('banner').style.display='none';
   document.getElementById('banner').className='';
   if(!hasSeenBattleTutorial){
@@ -3756,6 +3783,7 @@ function startPvpRound(){
   showScreen('battle');
   startBattleLoopIfNeeded();
   battleActive = true;
+  startBattleMusic();
   document.getElementById('banner').style.display='none';
   document.getElementById('banner').className='';
 }
@@ -3958,6 +3986,7 @@ function quitToMenu(){
   };
 }
 function actuallyQuitToMenu(){
+  stopBattleMusic();
   if(mode==='pve' && wave > bestWaveEver){ bestWaveEver = wave; updateBestWaveDisplay(); }
   if(mode==='pve') checkWaveRecord(wave);
   battleActive = false;
@@ -5608,6 +5637,7 @@ function checkVictory(){
         bannerEl.className='lose'; bannerEl.textContent=`Derrota na onda ${wave}`;
         log(`Time derrotado na onda ${wave}. Total ganho na run: ${totalCoinsThisRun} moedas.`, 'sys');
         sfxDefeat();
+        stopBattleMusic();
         if(wave > bestWaveEver){ bestWaveEver = wave; updateBestWaveDisplay(); }
         checkWaveRecord(wave);
         document.getElementById('quit-battle-btn').style.display = 'block';
@@ -5755,6 +5785,7 @@ function finishPrepContinue(){
     logReinforcements(wavePicks, wave);
     checkDuoBanter(teamP1, banterNextRoundPve, wave);
     battleActive = true;
+    startBattleMusic();
     showScreen('battle');
     saveGameSnapshot();
     setTimeout(()=>{ fade.style.opacity = '0'; }, 60);

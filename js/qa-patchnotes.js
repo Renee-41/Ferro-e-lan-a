@@ -61,7 +61,7 @@
   section.id='qa-gameplay-polish-notes';
   section.innerHTML=`<div class="qa-notes-head"><strong class="qa-notes-title">Gameplay Polish v1</strong><span class="qa-notes-badge">EM TESTE · QA</span></div><div class="qa-notes-sub">Reworks e alterações desta versão de teste:</div><div class="qa-note-list">${entries.map(([title,text])=>`<article class="qa-note-card"><h4>${title}</h4><p>${text}</p></article>`).join('')}</div>`;
 
-  const header=panel.firstElementChild;
+  const header=document.getElementById('release-notes-v1') || panel.firstElementChild;
   if(header) header.insertAdjacentElement('afterend',section);
   else panel.prepend(section);
 

@@ -18,13 +18,6 @@
   `;
   document.head.appendChild(style);
 
-  function renameItemShop(){
-    const nav=document.querySelector('.nav-btn[data-screen="items"]');
-    if(nav) nav.textContent='Loja de Itens';
-    const h=document.querySelector('#screen-items h2');
-    if(h) h.textContent='Loja de Itens';
-  }
-
   function buildUnifiedProfile(){
     const profileScreen=document.getElementById('screen-profile');
     const achievementsScreen=document.getElementById('screen-achievements');
@@ -179,7 +172,6 @@
     });
   }
 
-  renameItemShop();
   buildUnifiedProfile();
   installCltSetting();
 
