@@ -3860,7 +3860,7 @@ function saveGameSnapshot(){
   const snapshot = {
     wave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
-    activeBlessings, bossDefeatCount, extraSlotChampIds,
+    activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats,
   };
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
 }
@@ -3921,7 +3921,7 @@ function resumeSavedGame(){
   updateBestWaveDisplay();
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
-  matchStats = {};
+  matchStats = snap.matchStats || {};
   setupArenaForRound(wave);
   scheduleNextFracture(performance.now());
   document.getElementById('roundinfo').textContent = `Onda ${wave} — ${BIOME_LABELS[currentBiome]} — ${WEATHER_LABELS[currentWeather]}`;
@@ -3972,32 +3972,59 @@ document.getElementById('view-summary-btn').addEventListener('click', ()=>{
   showScreen('summary');
 });
 
+function buildMatchReport(){
+  const ranking = Object.entries(matchStats)
+    .filter(([champId])=>CHAMPION_CATALOG[champId])
+    .sort(([, a], [, b])=>b.damageDealt - a.damageDealt)
+    .map(([champId, stats])=>({
+      champId,
+      name: CHAMPION_CATALOG[champId].name,
+      damageDealt: stats.damageDealt,
+      damageTaken: stats.damageTaken,
+      kills: stats.kills,
+      deaths: stats.deaths || 0
+    }));
+  return {
+    version: GAME_VERSION,
+    wave,
+    bestWave: bestWaveEver,
+    team: buildMyTeamSnapshot(),
+    blessings: activeBlessings,
+    bossesDefeated: bossDefeatCount,
+    ranking
+  };
+}
+
+function downloadMatchReport(report){
+  const blob = new Blob([JSON.stringify(report, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `ferro-e-lanca-onda-${report.wave}.json`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
 function renderMatchSummary(){
-  document.getElementById('summary-headline').textContent = `Você chegou até a onda ${wave} — melhor onda geral: ${bestWaveEver}`;
-  const entries = Object.entries(matchStats).filter(([champId])=>CHAMPION_CATALOG[champId]);
-  entries.sort((a,b)=> b[1].damageDealt - a[1].damageDealt);
-  const mvpId = entries.length ? entries[0][0] : null;
+  const report = buildMatchReport();
+  document.getElementById('summary-headline').textContent =
+    `Você chegou até a onda ${report.wave} — melhor onda geral: ${report.bestWave}`;
   const tableEl = document.getElementById('summary-table');
-  if(entries.length===0){
-    tableEl.innerHTML = `<div class="champ-stats">Nenhum combate registrado.</div>`;
-    return;
-  }
-  tableEl.innerHTML = `
-    <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 0.8fr 0.8fr;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--steel);padding:0 6px 6px;border-bottom:1px solid #3a3f47;">
-      <div>Stack User</div><div>Dano causado</div><div>Dano recebido</div><div>Abates</div><div>Mortes</div>
-    </div>
-    ${entries.map(([champId,s])=>{
-      const def = CHAMPION_CATALOG[champId];
-      const isMvp = champId===mvpId;
-      return `<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 0.8fr 0.8fr;gap:6px;align-items:center;padding:8px 6px;border-bottom:1px solid #2a2e35;${isMvp?'background:rgba(232,194,80,0.08);':''}">
-        <div style="font-family:'Oswald',sans-serif;color:${isMvp?'var(--gold)':'#eae4d8'};">${isMvp?'★ ':''}${def.name}</div>
-        <div style="color:var(--ember);">${s.damageDealt}</div>
-        <div style="color:var(--steel);">${s.damageTaken}</div>
-        <div style="color:#7fd49a;">${s.kills}</div>
-        <div style="color:${s.deaths>0?'#c94d3d':'var(--steel)'};">${s.deaths||0}</div>
-      </div>`;
-    }).join('')}
-  `;
+  const maxDamage = report.ranking[0]?.damageDealt || 1;
+  tableEl.innerHTML = report.ranking.length ? report.ranking.map((stats, index)=>`
+    <details style="padding:10px 0;border-bottom:1px solid #3a3f47;">
+      <summary style="cursor:pointer;color:var(--gold);">${index + 1}. ${stats.name} — ${stats.damageDealt} de dano</summary>
+      <meter aria-label="Dano causado em relação ao primeiro lugar" min="0" max="${maxDamage}"
+        value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
+      <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
+    </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
+  const download = document.createElement('button');
+  download.type = 'button';
+  download.className = 'ghost-btn';
+  download.style.marginTop = '12px';
+  download.textContent = 'Baixar relatório JSON';
+  download.onclick = ()=>downloadMatchReport(report);
+  tableEl.append(download);
 }
 
 /* ============ BATTLE LOGIC ============ */
