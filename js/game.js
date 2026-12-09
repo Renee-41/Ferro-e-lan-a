@@ -1,7 +1,8 @@
 const invasionQaParams = new URLSearchParams(location.search);
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
-const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : key;
+const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
+const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
@@ -1408,7 +1409,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa2c-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa2d-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -3704,6 +3705,57 @@ function waveHpScale(waveNum){
   return base + 0.1*extra + 0.01*extra*extra;
 }
 
+const ENEMY_CYCLIC_SPECIALS = {
+  lanca:{name:'Lança',range:'melee'},
+  perfuro:{name:'Perfuração',range:'ranged'},
+  rajada:{name:'Rajada',range:'ranged'},
+  congelamento:{name:'Congelamento',range:'any'},
+  cura:{name:'Cura',range:'any'}
+};
+
+function planEnemySpecials(picks, waveNum){
+  if(!enemySpecialsEnabled || waveNum<6) return picks;
+  const eligible = picks.filter(pick=>!pick.isBoss && !pick.isDisciple);
+  if(!eligible.length) return picks;
+  const rate = waveNum<=10 ? .1 : waveNum<=20 ? .2 : waveNum<=30 ? .3 : waveNum<=50 ? .4 : .5;
+  const quota = Math.max(1,Math.ceil(eligible.length*rate));
+  const slots = eligible.filter(pick=>!pick.scaled.special && !pick.borrowedChampPower);
+  const remaining = Math.min(slots.length,Math.max(0,quota-eligible.filter(pick=>pick.scaled.special).length));
+  for(let index=0;index<remaining;index++){
+    const pick = slots[Math.floor((index+.5)*slots.length/remaining)];
+    const range = pick.scaled.range>1 ? 'ranged' : 'melee';
+    const compatible = Object.entries(ENEMY_CYCLIC_SPECIALS)
+      .filter(([,special])=>special.range==='any' || special.range===range)
+      .map(([id])=>id);
+    const special = compatible[index%compatible.length];
+    pick.scaled.special = special;
+    pick.experimentalSpecial = special;
+  }
+  return picks;
+}
+
+function applyEnemySpecialPlan(unit, pick){
+  if(!pick.experimentalSpecial) return;
+  unit.special = pick.experimentalSpecial;
+  unit.experimentalSpecial = pick.experimentalSpecial;
+  unit.specialTelemetry = {activations:0, healing:0, control:[]};
+}
+
+function recordEnemySpecial(unit){
+  if(!unit.specialTelemetry) return;
+  unit.specialTelemetry.activations++;
+  log(`${unit.name} ativa ${ENEMY_CYCLIC_SPECIALS[unit.experimentalSpecial].name}.`,'sys');
+}
+
+function enemySpecialReport(planned){
+  return {
+    planned:planned.filter(pick=>pick.experimentalSpecial).length,
+    introduced:units.filter(unit=>unit.specialTelemetry).map(unit=>({
+      id:unit.id, enemy:unit.champId, skill:unit.experimentalSpecial, ...unit.specialTelemetry
+    }))
+  };
+}
+
 function randomEnemyWave(waveNum){
   const keys = Object.keys(ENEMY_CATALOG).filter(k=>k!=='eco_rachadura'); // exclusivo da onda 60, nunca sorteado à toa
   let count, boostThisWave;
@@ -3796,7 +3848,7 @@ function randomEnemyWave(waveNum){
   const starRollLevel = (waveNum>15 && Math.random()<threeStarChance) ? 3 : 2;
   const SU_POWERS_POOL = ['lanca','ima','perfuro','rajada','furia','couraca','explosao','chuva','congelamento'];
   const CHAMP_POWERS_POOL = ['kael','ferrha','terrus','raio'];
-  return picks.map((k,i)=>{
+  return planEnemySpecials(picks.map((k,i)=>{
     const base = ENEMY_CATALOG[k];
     // Onda 1 é bem mais fraca (20% do dano base e 65% da vida); depois disso o dano sobe aos poucos,
     // e a partir da onda 10 acelera de leve e sem saltos pra não ficar fraco demais no longo prazo.
@@ -3833,7 +3885,7 @@ function randomEnemyWave(waveNum){
       key:k, boosted:i===boostIndex, twoStar:hasStarRoll, borrowedChampPower:enemyBorrowedChampPower,
       scaled:{...base, hp:Math.round(base.hp*hpScale), atk:scaledAtk, stars:enemyStars, special:enemySpecial}
     };
-  });
+  }),waveNum);
 }
 
 function startPveRun(){
@@ -3865,7 +3917,15 @@ function startPveRun(){
   startNewWaveLog(1);
   invasion = null;
   if(invasionQaEnabled){
-    invasion = {total:50, spawned:0, enemy:Object.keys(ENEMY_CATALOG).find(key=>key==='ktul') || Object.keys(ENEMY_CATALOG)[0]};
+    const keys = enemySpecialsEnabled ? ['ktul','sylv'] : ['ktul'];
+    const plan = Array.from({length:50},(_,index)=>{
+      const key = keys[index%keys.length];
+      return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
+    });
+    const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
+    const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
+    invasion = {total:plan.length,spawned:0,plan:planEnemySpecials(plan,distributionWave)};
+
     buildTeams(teamP1, [], false);
     fillInvasion();
     log('Cenário QA de invasão: 50 inimigos, limite '+invasionQaCap+' simultâneos.', 'sys');
@@ -3963,13 +4023,16 @@ function spawnCorruptedCreatures(waveNum){
 }
 
 let ENEMY_TEMP = {};
+let plannedSpecialPicks = [];
 function applyTempEnemyStats(wavePicks){
+  plannedSpecialPicks = wavePicks;
   wavePicks.forEach((w,i)=>{
     const u = units.filter(x=>x.team==='enemy')[i];
     if(u){
       u.hp = w.scaled.hp; u.maxhp = w.scaled.hp; u.atk = w.scaled.atk; u.isBoss = !!w.isBoss;
       u.stars = w.scaled.stars || 1;
       u.special = w.scaled.special || null;
+      applyEnemySpecialPlan(u,w);
       u.borrowedChampPower = w.borrowedChampPower || null;
       u.isWave60Boss = !!w.isWave60Boss;
       if(u.isWave60Boss){
@@ -5413,17 +5476,18 @@ function doAction(u){
 
     if(u.special==='lanca'){
       u.hitCount++;
-      if(u.hitCount%3===0){ dmg=Math.round(dmg*1.8); applyDamage(u,target,dmg,'⚔'); spawnCastEffect(target.rx,target.ry,u.color); triggerScreenShake(5,150); return; }
+      if(u.hitCount%3===0){ recordEnemySpecial(u); dmg=Math.round(dmg*1.8); applyDamage(u,target,dmg,'⚔'); spawnCastEffect(target.rx,target.ry,u.color); triggerScreenShake(5,150); return; }
     }
 
     if(u.special==='perfuro'){
       u.hitCount++;
-      if(u.hitCount%4===0){ dmg=Math.round(dmg*1.6); applyDamage(u,target,dmg,'🎯',true); spawnCastEffect(target.rx,target.ry,u.color); return; }
+      if(u.hitCount%4===0){ recordEnemySpecial(u); dmg=Math.round(dmg*1.6); applyDamage(u,target,dmg,'🎯',true); spawnCastEffect(target.rx,target.ry,u.color); return; }
     }
 
     if(u.special==='rajada'){
       u.hitCount++;
       if(u.hitCount%3===0){
+        recordEnemySpecial(u);
         applyDamage(u,target,dmg,'⚡'); spawnCastEffect(u.rx,u.ry,u.color);
         if(target.alive) applyDamage(u,target,dmg,'⚡');
         spawnCastEffect(target.rx,target.ry,u.color);
@@ -5486,11 +5550,15 @@ function doAction(u){
       u.hitCount++;
       const freezeInterval = u.champId==='frosk' ? 4 : 5;
       if(u.hitCount%freezeInterval===0){
+        recordEnemySpecial(u);
         const freezeDmg = u.champId==='frosk' ? Math.round(dmg*1.3) : dmg;
         applyDamage(u,target,freezeDmg,'❄');
         if(target.alive){
           const stunMs = u.champId==='frosk' ? 1500 : 500;
-          applyCC(target, stunMs, 'gelo');
+          const appliedMs = applyCC(target, stunMs, 'gelo');
+          if(u.specialTelemetry) u.specialTelemetry.control.push({
+            kind:'freeze', target:target.id, requestedMs:stunMs, appliedMs
+          });
           spawnFloatText(target.rx, target.ry-40, 'CONGELADO', u.color);
           spawnCastEffect(target.rx, target.ry, u.color);
         }
@@ -5524,7 +5592,9 @@ function doAction(u){
       if(u.hitCount%4===0){
         const allies = units.filter(o=>o.alive && o.team===u.team && o.hp<o.maxhp);
         allies.sort((a,b)=>(a.hp/a.maxhp)-(b.hp/b.maxhp));
-        if(allies[0]){ allies[0].hp = Math.min(allies[0].maxhp, allies[0].hp+Math.round(allies[0].maxhp*0.25)); spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
+        if(allies[0]){ const before = allies[0].hp; allies[0].hp = Math.min(allies[0].maxhp, allies[0].hp+Math.round(allies[0].maxhp*0.25));
+          recordEnemySpecial(u);
+          if(u.specialTelemetry) u.specialTelemetry.healing += allies[0].hp-before; spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
       }
     }
   } else {
@@ -5852,11 +5922,13 @@ function fillInvasion(){
     slots.sort((a,b)=>projection(b)-projection(a));
     const slot = slots[0];
     if(!slot) break;
-    const key = invasion.enemy;
+    const pick = invasion.plan[invasion.spawned];
+    const key = pick.key;
     const enemy = makeUnit('invasion-'+invasion.spawned,'enemy',key,ENEMY_CATALOG[key],1,slot.q,slot.r);
     enemy.hp = enemy.maxhp = 30;
     enemy.atk = 1;
     enemy.special = null;
+    applyEnemySpecialPlan(enemy,pick);
     enemy.invasionRevealAt = performance.now() + 360;
     units.push(enemy);
     occupied.add(hexKey(slot));
@@ -5883,6 +5955,7 @@ function checkVictory(){
           .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
       waveReports.push({wave, result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
+        ...(enemySpecialsEnabled ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
         ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
       invasion = null;
       if(won){
@@ -6554,6 +6627,11 @@ function renderFrame(){
 
     const manaThresh = SPECIAL_CHARGE_THRESHOLD[u.special];
     if(manaThresh){
+      if(u.experimentalSpecial){
+        const title = document.createElementNS('http://www.w3.org/2000/svg','title');
+        title.textContent = ENEMY_CYCLIC_SPECIALS[u.experimentalSpecial].name;
+        g.appendChild(title);
+      }
       const manaY = drawY+barYOffset+barH+2;
       const manaProgress = (u.hitCount % manaThresh) / manaThresh;
       const manaTrack = document.createElementNS('http://www.w3.org/2000/svg','rect');
