@@ -6683,12 +6683,21 @@ function startBattleLoopIfNeeded(){
   lastTs = null; frameCount=0; fpsTimer=0;
   requestAnimationFrame(loop);
 }
+const frameProfile = new URLSearchParams(location.search).get('profile')==='1' ? [] : null;
+let frameSampleIndex = 0;
+if(frameProfile){
+  window.FerroFrameProfile = {
+    snapshot:()=>frameProfile.slice(),
+    reset:()=>{ frameProfile.length = 0; frameSampleIndex = 0; }
+  };
+}
 function loop(ts){
   if(lastTs===null) lastTs = ts;
   const rawDt = ts - lastTs;
   lastTs = ts;
   frameCount++; fpsTimer += rawDt;
   if(fpsTimer >= 1000){ document.getElementById('fps').textContent = 'FPS: '+frameCount; frameCount=0; fpsTimer=0; }
+  const frameStart = frameProfile ? performance.now() : 0;
   updateDramaticCheck();
   updateCamera(rawDt);
   const dt = dramaticActive ? rawDt*0.4 : rawDt; // câmera lenta discreta no momento dramático
@@ -6697,9 +6706,32 @@ function loop(ts){
     if(fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
     else if(fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
   }
-  updateAnimations(dt);
-  updateEmberEvents();
-  updateComboState();
-  renderFrame();
+  if(!frameProfile){
+    updateAnimations(dt);
+    updateEmberEvents();
+    updateComboState();
+    renderFrame();
+  } else {
+    const animationStart = performance.now();
+    updateAnimations(dt);
+    const emberStart = performance.now();
+    updateEmberEvents();
+    const comboStart = performance.now();
+    updateComboState();
+    const renderStart = performance.now();
+    renderFrame();
+    const end = performance.now();
+    frameProfile[frameSampleIndex++ % 600] = {
+      wave, phase:battleActive?'battle':document.querySelector('.screen.active')?.id,
+      speed:window.FerroBattleTime?.getSpeed(),
+      frameIntervalMs:rawDt, workMs:end-frameStart,
+      simulationAndCameraMs:animationStart-frameStart,
+      animationsMs:emberStart-animationStart, embersMs:comboStart-emberStart,
+      comboMs:renderStart-comboStart, renderMs:end-renderStart,
+      activeUnits:units.reduce((count, unit)=>count+Number(unit.alive),0),
+      floatingTexts:floatingTexts.length, castEffects:castEffects.length,
+      arenaNodes:svg.childElementCount
+    };
+  }
   requestAnimationFrame(loop);
 }
