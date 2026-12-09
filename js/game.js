@@ -1508,19 +1508,56 @@ function renderAudioToggle(button, enabled){
 }
 
 const battleMusic = document.getElementById('battle-music');
+const battleTracks = [
+  ['Smoldering Resolve', './assets/audio/smoldering-resolve.m4a'],
+  ['Rising Dawn', './assets/audio/rising-dawn.m4a'],
+  ['Fragile Propulsion', './assets/audio/fragile-propulsion.m4a'],
+  ['Shadow Strategy', './assets/audio/shadow-strategy.m4a']
+];
+const MUSIC_VOLUME_KEY = experimentalStorageKey('ferroLancaExperimentalMusicVolume');
+let musicVolume = 0.3;
+try{
+  const saved = localStorage.getItem(MUSIC_VOLUME_KEY);
+  if(saved!==null && Number.isFinite(Number(saved))) musicVolume = Math.max(0,Math.min(1,Number(saved)));
+}catch(e){}
 let battleMusicActive = false;
-battleMusic.volume = 0.3;
+let battleTrack = 0;
+let battleQueue = [];
+let fadeInTrack = false;
+
+function shuffleBattleQueue(exclude, includeAll){
+  const queue = battleTracks.map((_,index)=>index).filter(index=>includeAll || index!==exclude);
+  for(let i=queue.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [queue[i],queue[j]] = [queue[j],queue[i]];
+  }
+  if(queue[0]===exclude) queue.push(queue.shift());
+  return queue;
+}
 
 function playBattleMusic(){
-  if(battleMusicActive && musicEnabled && !battleMusic.ended){
-    battleMusic.play().catch(()=>{});
-  }
+  if(battleMusicActive && musicEnabled) battleMusic.play().catch(()=>{});
+}
+
+function loadBattleTrack(index){
+  battleTrack = index;
+  battleMusic.src = battleTracks[index][1];
+  fadeInTrack = true;
+  battleMusic.volume = 0;
+  playBattleMusic();
 }
 
 function startBattleMusic(){
   if(battleMusicActive) return;
   battleMusicActive = true;
-  playBattleMusic();
+  battleQueue = shuffleBattleQueue(0, false);
+  loadBattleTrack(0);
+}
+
+function nextBattleTrack(){
+  if(!battleMusicActive) return;
+  if(!battleQueue.length) battleQueue = shuffleBattleQueue(battleTrack, true);
+  loadBattleTrack(battleQueue.shift());
 }
 
 function stopBattleMusic(){
@@ -1528,6 +1565,39 @@ function stopBattleMusic(){
   battleMusic.pause();
   battleMusic.currentTime = 0;
 }
+
+battleMusic.addEventListener('ended', nextBattleTrack);
+battleMusic.addEventListener('playing', ()=>{
+  if(!battleMusicActive || !fadeInTrack) return;
+  fadeInTrack = false;
+  showAppToast('♪ '+battleTracks[battleTrack][0], 2500);
+});
+battleMusic.addEventListener('timeupdate', ()=>{
+  if(!battleMusicActive) return;
+  const remaining = Number.isFinite(battleMusic.duration) ? battleMusic.duration-battleMusic.currentTime : 1;
+  battleMusic.volume = musicVolume*Math.max(0,Math.min(1,battleMusic.currentTime/0.65,remaining/0.8));
+});
+
+const volumeSlider = document.createElement('input');
+volumeSlider.type = 'range';
+volumeSlider.min = '0';
+volumeSlider.max = '1';
+volumeSlider.step = '0.01';
+volumeSlider.value = String(musicVolume);
+volumeSlider.setAttribute('aria-label','Volume da música de gameplay');
+const volumeLabel = document.createElement('label');
+volumeLabel.append('Volume da música de gameplay ', volumeSlider);
+audioSettings.append(volumeLabel);
+volumeSlider.addEventListener('input', ()=>{
+  musicVolume = Number(volumeSlider.value);
+  battleMusic.volume = musicVolume;
+  try{ localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume)); }catch(e){}
+});
+const nextTrackButton = addAudioSetting('Próxima faixa','Avança a trilha durante a partida.',()=>{
+  if(!battleMusicActive) return;
+  nextBattleTrack();
+});
+nextTrackButton.textContent = 'Avançar';
 
 const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partidas.',  ()=>{
   musicEnabled = !musicEnabled;
