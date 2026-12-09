@@ -916,12 +916,18 @@ function updateCoinBadge(){
 let soundEnabled = readAudioPreference(EFFECTS_PREFERENCE, false);
 let audioCtx = null;
 let effectsOutput = null;
+const EFFECTS_VOLUME_KEY = experimentalStorageKey('ferroLancaExperimentalEffectsVolume');
+let effectsVolume = 1;
+try{
+  const saved = localStorage.getItem(EFFECTS_VOLUME_KEY);
+  if(saved!==null && Number.isFinite(Number(saved))) effectsVolume = Math.max(0,Math.min(1,Number(saved)));
+}catch(e){}
 function getAudioCtx(){
   if(!audioCtx){
     try{
       audioCtx = new (window.AudioContext||window.webkitAudioContext)();
       effectsOutput = audioCtx.createGain();
-      effectsOutput.gain.value = soundEnabled ? 1 : 0;
+      effectsOutput.gain.value = soundEnabled ? effectsVolume : 0;
       effectsOutput.connect(audioCtx.destination);
     }catch(e){ audioCtx = null; return null; }
   }
@@ -1524,6 +1530,8 @@ let battleMusicActive = false;
 let battleTrack = 0;
 let battleQueue = [];
 let fadeInTrack = false;
+let failedTracks = 0;
+let manualFade = 0;
 
 function shuffleBattleQueue(exclude, includeAll){
   const queue = battleTracks.map((_,index)=>index).filter(index=>includeAll || index!==exclude);
@@ -1550,30 +1558,42 @@ function loadBattleTrack(index){
 function startBattleMusic(){
   if(battleMusicActive) return;
   battleMusicActive = true;
+  failedTracks = 0;
   battleQueue = shuffleBattleQueue(0, false);
   loadBattleTrack(0);
 }
 
 function nextBattleTrack(){
   if(!battleMusicActive) return;
+  cancelAnimationFrame(manualFade);
+  manualFade = 0;
   if(!battleQueue.length) battleQueue = shuffleBattleQueue(battleTrack, true);
   loadBattleTrack(battleQueue.shift());
 }
 
 function stopBattleMusic(){
   battleMusicActive = false;
+  cancelAnimationFrame(manualFade);
+  manualFade = 0;
   battleMusic.pause();
   battleMusic.currentTime = 0;
 }
 
-battleMusic.addEventListener('ended', nextBattleTrack);
+battleMusic.addEventListener('ended', ()=>{ failedTracks = 0; nextBattleTrack(); });
+battleMusic.addEventListener('error', ()=>{
+  if(!battleMusicActive) return;
+  if(++failedTracks >= battleTracks.length){
+    stopBattleMusic();
+    showAppToast('Trilha indisponível nesta partida.');
+  } else nextBattleTrack();
+});
 battleMusic.addEventListener('playing', ()=>{
   if(!battleMusicActive || !fadeInTrack) return;
   fadeInTrack = false;
   showAppToast('♪ '+battleTracks[battleTrack][0], 2500);
 });
 battleMusic.addEventListener('timeupdate', ()=>{
-  if(!battleMusicActive) return;
+  if(!battleMusicActive || manualFade) return;
   const remaining = Number.isFinite(battleMusic.duration) ? battleMusic.duration-battleMusic.currentTime : 1;
   battleMusic.volume = musicVolume*Math.max(0,Math.min(1,battleMusic.currentTime/0.65,remaining/0.8));
 });
@@ -1594,8 +1614,17 @@ volumeSlider.addEventListener('input', ()=>{
   try{ localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume)); }catch(e){}
 });
 const nextTrackButton = addAudioSetting('Próxima faixa','Avança a trilha durante a partida.',()=>{
-  if(!battleMusicActive) return;
-  nextBattleTrack();
+  if(!battleMusicActive || manualFade) return;
+  if(battleMusic.paused){ nextBattleTrack(); return; }
+  const start = performance.now();
+  const volume = battleMusic.volume;
+  const fade = now=>{
+    const progress = Math.min(1,(now-start)/320);
+    battleMusic.volume = volume*(1-progress);
+    if(progress===1) nextBattleTrack();
+    else manualFade = requestAnimationFrame(fade);
+  };
+  manualFade = requestAnimationFrame(fade);
 });
 nextTrackButton.textContent = 'Avançar';
 
@@ -1612,6 +1641,18 @@ const effectsToggle = addAudioSetting('Efeitos sonoros', 'Golpes, habilidades e 
   setSoundEnabled(!soundEnabled);
 });
 
+const effectsSlider = volumeSlider.cloneNode();
+effectsSlider.value = String(effectsVolume);
+effectsSlider.setAttribute('aria-label','Volume dos efeitos sonoros');
+const effectsLabel = document.createElement('label');
+effectsLabel.append('Volume dos efeitos sonoros ',effectsSlider);
+audioSettings.append(effectsLabel);
+effectsSlider.addEventListener('input',()=>{
+  effectsVolume = Number(effectsSlider.value);
+  if(effectsOutput) effectsOutput.gain.value = soundEnabled ? effectsVolume : 0;
+  try{ localStorage.setItem(EFFECTS_VOLUME_KEY,String(effectsVolume)); }catch(e){}
+});
+
 function renderSoundEnabled(){
   renderAudioToggle(effectsToggle, soundEnabled);
   soundShortcut.textContent = soundEnabled ? '🔊 Efeitos' : '🔇 Efeitos';
@@ -1624,7 +1665,7 @@ function renderSoundEnabled(){
 function setSoundEnabled(on){
   soundEnabled = on;
   saveAudioPreference(EFFECTS_PREFERENCE, on);
-  if(effectsOutput) effectsOutput.gain.value = on ? 1 : 0;
+  if(effectsOutput) effectsOutput.gain.value = on ? effectsVolume : 0;
   if(on) getAudioCtx();
   renderSoundEnabled();
 }
