@@ -2109,10 +2109,10 @@ function renderRecommended(){
 /* ============ ROSTER VIEW ============ */
 const COMBAT_STANCES = {
   standard: ['◈ Padrão','Mantém as prioridades e a movimentação originais.'],
-  aggressive: ['⚔ Agressiva','Prefere ameaças já ao alcance e avança até poder atacar.'],
+  aggressive: ['⚔ Agressiva','Prioriza inimigos com menos HP absoluto entre os que estão ao alcance.'],
   defensive: ['⛨ Defensiva','Ataca ao alcance e espera até duas ações antes de sair da posição.'],
   guard: ['◆ Proteção','Prioriza ameaças próximas de aliados feridos.'],
-  hunt: ['◎ Caçada','Prioriza inimigos feridos que consegue alcançar.']
+  hunt: ['◎ Caçada','Prioriza inimigos com menor percentual de HP entre os candidatos alcançáveis.']
 };
 
 function combatStance(value){
