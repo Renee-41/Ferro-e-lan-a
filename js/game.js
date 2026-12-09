@@ -1402,7 +1402,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa2b-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa2c-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -6227,9 +6227,9 @@ function renderFrame(){
       const silhouette = document.createElementNS('http://www.w3.org/2000/svg','path');
       silhouette.setAttribute('d','M -10 9 Q -9 0 -4 -1 A 5 5 0 1 1 4 -1 Q 9 0 10 9 Z');
       silhouette.setAttribute('transform',`translate(${u.rx} ${u.ry})`);
-      silhouette.setAttribute('fill','#191824');
-      silhouette.setAttribute('stroke','#a697c0');
-      silhouette.setAttribute('opacity','0.85');
+      silhouette.setAttribute('fill','#29213a');
+      silhouette.setAttribute('stroke','#eee1ff');
+      silhouette.setAttribute('stroke-width','1.8');
       svg.appendChild(silhouette);
       return;
     }
