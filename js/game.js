@@ -824,6 +824,9 @@ let pendingXpDebuffChamp = null; // will become active next wave
 let roundXpGain = {}; // champId -> xp earned this wave
 let roundLevelUps = []; // champIds that leveled up this wave
 let roundDeaths = []; // names that died this wave
+let waveReports = [];
+let waveStartStats = {};
+let waveStartedAt = 0;
 let matchStats = {}; // champId -> {damageDealt, damageTaken, kills}
 
 // Recordes pessoais — separados do save normal do jogo (que reseta ao recarregar a página).
@@ -1395,7 +1398,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa1-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa1-qa2';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -2004,7 +2007,7 @@ function renderRoster(){
     for(let slot=0; slot<slotCount; slot++){
       const current = prog.itemIds[slot];
       const icon = current ? itemIconSVG(current, 20) : '';
-      const title = current ? ITEM_CATALOG[current].name : 'Slot vazio — arraste um item aqui';
+      const title = current ? ITEM_CATALOG[current].name : (mobileEquipMode ? 'Slot vazio — toque após selecionar o item' : 'Slot vazio — arraste um item aqui');
       slotsHtml += `<div class="equip-slot${current?' filled':''}" data-equip-slot="${id}" data-slot-index="${slot}" title="${title}">${icon}</div>`;
     }
     slotsHtml += '</div>';
@@ -2080,6 +2083,11 @@ function equipItemFromDrag(itemId, champId, targetSlotEl){
     if(oldItemId) itemInventory[oldItemId] = (itemInventory[oldItemId]||0) + 1;
     itemInventory[itemId] -= 1;
     prog.itemIds[slot] = itemId;
+    const requirement = ITEM_CATALOG[itemId].effect?.appliesTo;
+    const ranged = CHAMPION_CATALOG[champId].range >= 2;
+    if((requirement==='melee' && ranged) || (requirement==='ranged' && !ranged)){
+      showAppToast('Equipado. Alguns efeitos deste item exigem outro alcance de ataque.');
+    }
     return true;
   }
   return false;
@@ -2095,7 +2103,7 @@ function buildEquipSlotsHtml(champId){
   for(let slot=0; slot<slotCount; slot++){
     const current = prog.itemIds[slot];
     const icon = current ? itemIconSVG(current, 18) : '';
-    const title = current ? ITEM_CATALOG[current].name : 'Slot vazio — arraste um item aqui';
+    const title = current ? ITEM_CATALOG[current].name : (mobileEquipMode ? 'Slot vazio — toque após selecionar o item' : 'Slot vazio — arraste um item aqui');
     html += `<div class="equip-slot${current?' filled':''}" data-equip-slot="${champId}" data-slot-index="${slot}" title="${title}">${icon}</div>`;
   }
   const relicIcon = prog.relicId ? itemIconSVG(prog.relicId, 16) : '▢';
@@ -2115,6 +2123,12 @@ function renderInventoryPanel(gridId){
     document.querySelector('#screen-position .subtitle').textContent = mobileEquipMode
       ? 'Para equipar, toque no item e depois em um slot compatível. Toque novamente no item para cancelar. Para posicionar, toque no Stack User e depois no hexágono.'
       : 'Arraste um item até um slot para equipar. Para posicionar, selecione o Stack User e depois o hexágono.';
+  }
+  if(gridId==='inventory-grid'){
+    const instructions = grid.parentElement.querySelector('.subtitle');
+    if(instructions) instructions.textContent = mobileEquipMode
+      ? 'Toque no item e depois no personagem ou slot. Toque novamente no item para cancelar.'
+      : 'Arraste um item até um slot. Clique num slot equipado para retirar o item.';
   }
   const entries = Object.entries(itemInventory).filter(([iid,count])=>count>0 && ITEM_CATALOG[iid]);
   if(entries.length===0){
@@ -3070,6 +3084,8 @@ function log(msg, cls){
 }
 
 function startNewWaveLog(waveNum){
+  waveStartStats = structuredClone(matchStats);
+  waveStartedAt = performance.now();
   logHistory.push({wave:waveNum, lines:[]});
   while(logHistory.length>6) logHistory.shift();
   viewingWaveIndex = logHistory.length-1;
@@ -3669,6 +3685,7 @@ function startPveRun(){
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
   matchStats = {};
+  waveReports = [];
   inMatch = true;
   currentEnemyCount = 3;
   activeBlessings = [];
@@ -3898,7 +3915,7 @@ function saveGameSnapshot(){
   const snapshot = {
     wave: lastWonWave + 1, lastWonWave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
-    activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats,
+    activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats, waveReports,
     currentEnemyCount, jedegarProgress, banterNextRoundPve,
     newcomerChamps:[...newcomerChamps], activeXpDebuffs,
     pendingXpDebuffChamp, matchAchievements:[...matchAchievements],
@@ -3977,6 +3994,7 @@ function resumeSavedGame(){
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
   matchStats = snap.matchStats || {};
+  waveReports = snap.waveReports || [];
   setupArenaForRound(wave);
   scheduleNextFracture(performance.now());
   document.getElementById('roundinfo').textContent = `Onda ${wave} — ${BIOME_LABELS[currentBiome]} — ${WEATHER_LABELS[currentWeather]}`;
@@ -4036,6 +4054,7 @@ function buildMatchReport(){
       name: CHAMPION_CATALOG[champId].name,
       damageDealt: stats.damageDealt,
       damageTaken: stats.damageTaken,
+      damageMitigated: stats.damageMitigated ?? null,
       kills: stats.kills,
       deaths: stats.deaths || 0
     }));
@@ -4043,6 +4062,7 @@ function buildMatchReport(){
     version: GAME_VERSION,
     build: EXPERIMENTAL_BUILD,
     lastWonWave,
+    waves: waveReports,
     result: 'defeat',
     wave,
     bestWave: bestWaveEver,
@@ -4066,7 +4086,7 @@ function downloadMatchReport(report){
 function renderMatchSummary(){
   const report = buildMatchReport();
   document.getElementById('summary-headline').textContent =
-    `Você chegou até a onda ${report.wave} — melhor onda geral: ${report.bestWave}`;
+    `Derrota na onda ${report.wave} — última vencida: ${report.lastWonWave} · melhor onda alcançada: ${report.bestWave}`;
   const tableEl = document.getElementById('summary-table');
   const maxDamage = report.ranking[0]?.damageDealt || 1;
   tableEl.innerHTML = report.ranking.length ? report.ranking.map((stats, index)=>`
@@ -4074,7 +4094,7 @@ function renderMatchSummary(){
       <summary style="cursor:pointer;color:var(--gold);">${index + 1}. ${stats.name} — ${stats.damageDealt} de dano</summary>
       <meter aria-label="Dano causado em relação ao primeiro lugar" min="0" max="${maxDamage}"
         value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
-      <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
+      <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Mitigado registrado: ${stats.damageMitigated ?? 'sem dados'} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
     </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
   const download = document.createElement('button');
   download.type = 'button';
@@ -4694,6 +4714,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
   }
   if(attacker.champId==='gelida' && attacker.gelidaDmgBuffUntil && now < attacker.gelidaDmgBuffUntil) dmg = Math.round(dmg*2); // fúria glacial pós-renascimento
   if(target.vulnerableUntil && now < target.vulnerableUntil) dmg = Math.round(dmg*1.15);
+  const damageBeforeDefense = dmg;
   if(!ignoreDefense){
     let effectiveReduction = target.dmgReduction || 0;
     if(target.barrierUntil && now < target.barrierUntil) effectiveReduction = Math.min(0.9, effectiveReduction + 0.15*(target.stars||1)*passiveAmp(target));
@@ -4728,6 +4749,10 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     target.shecryShield -= absorbed;
     dmg -= absorbed;
     if(absorbed>0) spawnFloatText(target.rx, target.ry-30, `ESCUDO -${absorbed}`, '#8fd4e8');
+  }
+  if(target.team==='player' && CHAMPION_CATALOG[target.champId]){
+    const stats = ensureMatchStats(target.champId);
+    stats.damageMitigated = (stats.damageMitigated || 0) + Math.max(0, damageBeforeDefense - dmg);
   }
   target.hp -= dmg;
   target.flashUntil = now+150;
@@ -5622,6 +5647,12 @@ function checkVictory(){
     const bannerEl = document.getElementById('banner');
     bannerEl.style.display='block';
     if(mode==='pve'){
+      const stats = Object.fromEntries(Object.entries(matchStats)
+        .filter(([id])=>CHAMPION_CATALOG[id])
+        .map(([id, current])=>[id, Object.fromEntries(Object.entries(current)
+          .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
+      waveReports.push({wave, result:enemyAlive?'defeat':'victory',
+        elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats});
       if(enemyAlive===false){
         bannerEl.className='win'; bannerEl.textContent=`Onda ${wave} concluída!`;
         const aliveUnits = units.filter(u=>u.team==='player' && u.alive);

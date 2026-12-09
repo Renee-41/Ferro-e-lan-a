@@ -168,7 +168,7 @@
     if(trash){ trash.style.display='none'; trash.setAttribute('aria-hidden','true'); }
     document.querySelectorAll('.inv-tile').forEach(t=>{
       const id=t.dataset.itemId;
-      if(id&&typeof ITEM_CATALOG!=='undefined'&&ITEM_CATALOG[id]) t.title=ITEM_CATALOG[id].name+' — clique para vender; arraste até um slot para equipar';
+      if(!mobileEquipMode&&id&&typeof ITEM_CATALOG!=='undefined'&&ITEM_CATALOG[id]) t.title=ITEM_CATALOG[id].name+' — clique para vender; arraste até um slot para equipar';
     });
   }
 
