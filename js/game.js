@@ -5673,6 +5673,7 @@ function fillInvasion(){
     enemy.hp = enemy.maxhp = 30;
     enemy.atk = 1;
     enemy.special = null;
+    enemy.invasionRevealAt = performance.now() + 360;
     units.push(enemy);
     occupied.add(hexKey(slot));
     invasion.spawned++;
@@ -6152,6 +6153,16 @@ function renderFrame(){
 
   const now = performance.now();
   units.filter(u=>u.alive).forEach(u=>{
+    if(now < u.invasionRevealAt){
+      const silhouette = document.createElementNS('http://www.w3.org/2000/svg','path');
+      silhouette.setAttribute('d','M -10 9 Q -9 0 -4 -1 A 5 5 0 1 1 4 -1 Q 9 0 10 9 Z');
+      silhouette.setAttribute('transform',`translate(${u.rx} ${u.ry})`);
+      silhouette.setAttribute('fill','#191824');
+      silhouette.setAttribute('stroke','#a697c0');
+      silhouette.setAttribute('opacity','0.85');
+      svg.appendChild(silhouette);
+      return;
+    }
     let drawX = u.rx, drawY = u.ry;
     if(u.champId==='shava' && u.shavaDashStartAt && now - u.shavaDashStartAt < u.shavaDashDuration){
       const dashT = Math.min(1, (now - u.shavaDashStartAt) / u.shavaDashDuration);
