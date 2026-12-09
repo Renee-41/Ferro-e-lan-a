@@ -2066,6 +2066,43 @@ function renderRecommended(){
 }
 
 /* ============ ROSTER VIEW ============ */
+const COMBAT_STANCES = {
+  standard: ['◈ Padrão','Mantém as prioridades e a movimentação originais.'],
+  aggressive: ['⚔ Agressiva','Prefere ameaças já ao alcance e avança até poder atacar.'],
+  defensive: ['⛨ Defensiva','Ataca ao alcance e espera até duas ações antes de sair da posição.'],
+  guard: ['◆ Proteção','Prioriza ameaças próximas de aliados feridos.'],
+  hunt: ['◎ Caçada','Prioriza inimigos feridos que consegue alcançar.']
+};
+
+function combatStance(value){
+  return Object.hasOwn(COMBAT_STANCES,value) ? value : 'standard';
+}
+
+function appendStancePicker(card, champId, progress){
+  if(mode!=='pve') return;
+  const label = document.createElement('label');
+  label.className = 'champ-stats';
+  label.textContent = 'Postura de '+CHAMPION_CATALOG[champId].name+' ';
+  const select = document.createElement('select');
+  const description = document.createElement('div');
+  description.id = 'stance-description-'+champId;
+  select.setAttribute('aria-describedby',description.id);
+  for(const [id,[name]] of Object.entries(COMBAT_STANCES)) select.add(new Option(name,id));
+  select.value = combatStance(progress.stance);
+  select.disabled = battleActive;
+  description.textContent = COMBAT_STANCES[select.value][1];
+  select.addEventListener('click',event=>event.stopPropagation());
+  select.addEventListener('change',()=>{
+    if(battleActive){ select.value = combatStance(progress.stance); return; }
+    progress.stance = combatStance(select.value);
+    description.textContent = COMBAT_STANCES[progress.stance][1];
+    saveGameSnapshot();
+  });
+  label.addEventListener('click',event=>event.stopPropagation());
+  label.append(select,description);
+  card.append(label);
+}
+
 function renderRoster(){
   const el = document.getElementById('roster-cards');
   el.innerHTML = '';
@@ -2107,6 +2144,7 @@ function renderRoster(){
       <div class="champ-stats" style="margin-top:6px;">Itens (até 3): <strong style="color:var(--gold);">${equippedNames.length?equippedNames.join(', '):'Nenhum'}</strong>${prog.relicId?` · Relíquia: <strong style="color:var(--gold);">${ITEM_CATALOG[prog.relicId].name}</strong>`:''}</div>
       ${slotsHtml}
     `;
+    appendStancePicker(card,id,prog);
     card.addEventListener('click', e=>equipSelectedOnCard(e, card));
     el.appendChild(card);
   });
@@ -2574,6 +2612,7 @@ function openStarterPick(){
     card.querySelector('button').addEventListener('click', ()=>{
       currentStarterChamp = id;
       hardResetProgress();
+      if(invasionQaEnabled) owned[id].stance = combatStance(invasionQaParams.get('stance'));
       clearGameSnapshot();
       resetRoundTracking();
       resetMatchProgression();
@@ -3563,6 +3602,8 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
     const statOverride = computeUnitStats(def, prog);
     const slot = teamP1Positions[cid] || playerSlots[i] || playerSlots[playerSlots.length-1];
     units.push(makeUnit(id++, 'player', cid, def, prog.level, slot.q, slot.r, statOverride, prog.stars, effectiveItemIds(prog)));
+    units[units.length-1].stance = mode2p ? 'standard' : combatStance(prog.stance);
+    units[units.length-1].stanceWait = 0;
   });
   applySecretPassives(units.filter(u=>u.team==='player'));
 
@@ -5257,17 +5298,48 @@ function tryAttackNearbyStructure(u){
   }
   return true;
 }
+function chooseStanceTarget(u, original){
+  const stance = combatStance(u.stance);
+  if(!original || stance==='standard' || u.isTentacle) return original;
+  const enemies = units.filter(enemy=>enemy.alive && enemy.team!==u.team);
+  if(enemies.some(enemy=>enemy.taunt && hexDistance(u,enemy)<=enemy.taunt)) return original;
+  const inRange = enemies.filter(enemy=>hexDistance(u,enemy)<=u.range);
+  if(hasItem(u,'olho_falcao') && u.range>1 && inRange.length) return original;
+  // Preserve the class rework when its preferred marksman is reachable.
+  if(window.FerroClasses?.get(u.champId)==='lutador' &&
+    window.FerroClasses?.get(original.champId)==='atirador') return original;
+  const distance = (a,b)=>hexDistance(u,a)-hexDistance(u,b);
+  if(stance==='aggressive' || stance==='defensive'){
+    return inRange.sort(stance==='aggressive' ? (a,b)=>a.hp-b.hp || distance(a,b) : distance)[0] || original;
+  }
+  const hpRatio = unit=>unit.hp/Math.max(1,unit.maxhp);
+  let candidates = enemies;
+  let priority = (a,b)=>hpRatio(a)-hpRatio(b) || distance(a,b);
+  if(stance==='guard'){
+    const ally = units.filter(unit=>unit!==u && unit.alive && unit.team===u.team && hpRatio(unit)<=0.6)
+      .sort((a,b)=>hpRatio(a)-hpRatio(b) || distance(a,b))[0];
+    if(!ally) return original;
+    candidates = enemies.filter(enemy=>hexDistance(ally,enemy)<=Math.max(2,enemy.range));
+    priority = (a,b)=>hexDistance(ally,a)-hexDistance(ally,b) || distance(a,b);
+  }
+  const occupied = occupiedMap();
+  return candidates.sort(priority).slice(0,3).find(enemy=>hexDistance(u,enemy)<=u.range ||
+    (!u.cantMove && findPathStep(u,enemy,u.range,occupied))) || original;
+}
+
 function doAction(u){
   // pilares da Jedegar viram alvo de verdade — se tiver um por perto, tem uma chance boa
   // de atacar ele em vez do inimigo normal, senão eles nunca eram destruídos na prática.
   if(!u.isTentacle && Math.random() < 0.35 && tryAttackNearbyStructure(u)) return;
-  const target = u.isTentacle ? getTentacleTarget(u) : nearestEnemy(u);
+  const original = u.isTentacle ? getTentacleTarget(u) : nearestEnemy(u);
+  const target = chooseStanceTarget(u, original);
   if(!target){
     tryAttackNearbyStructure(u);
     return;
   }
   const dist = hexDistance(u,target);
   if(dist <= u.range){
+    if(u.stance==='defensive') u.stanceWait = 0;
     if(u.range>1 && dist===1 && !u.cantMove && performance.now() >= (u.kiteCooldownUntil||0)){
       // atiradores tentam se afastar do corpo a corpo, mas só a cada 5s (senão fica fugindo toda hora)
       const occ = occupiedMap();
@@ -5417,7 +5489,8 @@ function doAction(u){
   } else {
     if(u.cantMove) return; // tentáculos não se movem, só atacam se o alvo entrar no alcance
     if(u.barrierUntil && performance.now() < u.barrierUntil) return; // imóvel durante a barreira
-    tryMoveToward(u, target);
+    if(u.stance==='defensive' && !target.taunt && u.stanceWait++ < 2) return;
+    if(!tryMoveToward(u, target) && target!==original) tryMoveToward(u, original);
   }
 }
 
