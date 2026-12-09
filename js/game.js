@@ -1,8 +1,10 @@
 const invasionQaParams = new URLSearchParams(location.search);
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
+const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='1';
+const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
-const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
+const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA' : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
@@ -1409,7 +1411,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa2d-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa2e-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -3713,8 +3715,8 @@ const ENEMY_CYCLIC_SPECIALS = {
   cura:{name:'Cura',range:'any'}
 };
 
-function planEnemySpecials(picks, waveNum){
-  if(!enemySpecialsEnabled || waveNum<6) return picks;
+function planEnemySpecials(picks, waveNum, enabled=enemySpecialsEnabled){
+  if(!enabled || waveNum<6) return picks;
   const eligible = picks.filter(pick=>!pick.isBoss && !pick.isDisciple);
   if(!eligible.length) return picks;
   const rate = waveNum<=10 ? .1 : waveNum<=20 ? .2 : waveNum<=30 ? .3 : waveNum<=50 ? .4 : .5;
@@ -3889,6 +3891,7 @@ function randomEnemyWave(waveNum){
 }
 
 function startPveRun(){
+  ruptureState = {version:1,status:'idle'};
   setMenuLocked(true);
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
@@ -4143,6 +4146,7 @@ function saveGameSnapshot(){
     wave: lastWonWave + 1, lastWonWave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
     activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats, waveReports,
+    ruptureState,
     currentEnemyCount, jedegarProgress, banterNextRoundPve,
     newcomerChamps:[...newcomerChamps], activeXpDebuffs,
     pendingXpDebuffChamp, matchAchievements:[...matchAchievements],
@@ -4188,6 +4192,7 @@ function resumeSavedGame(){
   mode = 'pve'; testMode = false; TEAM_MAX = 3;
   wave = snap.wave;
   lastWonWave = snap.lastWonWave;
+  ruptureState = snap.ruptureState?.version===1 ? snap.ruptureState : {version:1,status:'idle'};
   safePrep = true;
   currentEnemyCount = snap.currentEnemyCount ?? 3;
   jedegarProgress = snap.jedegarProgress || {};
@@ -4227,6 +4232,10 @@ function resumeSavedGame(){
   setupArenaForRound(wave);
   scheduleNextFracture(performance.now());
   document.getElementById('roundinfo').textContent = `Onda ${wave} — ${BIOME_LABELS[currentBiome]} — ${WEATHER_LABELS[currentWeather]}`;
+  if(ruptureEnabled && ruptureState.status==='pending'){
+    showRuptureDecision();
+    return;
+  }
   const defaultSlots = getPlayerZoneSlots();
   openPositionSelect(teamP1, 'left', defaultSlots, `Continuando de onde parou (Onda ${wave})`, (positions)=>{
     teamP1Positions = positions;
@@ -4292,6 +4301,7 @@ function buildMatchReport(){
     build: EXPERIMENTAL_BUILD,
     lastWonWave,
     waves: waveReports,
+    ...(ruptureEnabled ? {rupture:ruptureState} : {}),
     result: 'defeat',
     wave,
     bestWave: bestWaveEver,
@@ -4990,7 +5000,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     if(attacker.team==='player'){
       const stats = ensureMatchStats(attacker.champId);
       stats.damageDealt += dmg;
-      checkDamageRecord(attacker.champId, stats.damageDealt);
+      if(!invasion?.rupture) checkDamageRecord(attacker.champId, stats.damageDealt);
     }
     if(target.team==='player') ensureMatchStats(target.champId).damageTaken += dmg;
     if(attacker.isTentacle){
@@ -5246,8 +5256,10 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       }
       if(mode==='pve' && attacker.team==='player' && (target.team==='enemy' || target.team==='corrupted')){
         const xpAmt = (2 + Math.floor(wave/6)) + (target.team==='corrupted' ? 3 : 0);
-        waveXpPool += xpAmt; // vai pro fundo comum — dividido igualmente com o time no fim da onda
-        spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
+        if(!invasion?.rupture){
+          waveXpPool += xpAmt;
+          spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
+        }
         ensureMatchStats(attacker.champId).kills++;
         if(hasItem(attacker,'fragmento_corrompido') && Math.random()<0.25 && attacker.alive && attacker.hp<attacker.maxhp){
           const healAmt = Math.round(attacker.maxhp*0.15);
@@ -5912,9 +5924,10 @@ let invasion = null;
 function fillInvasion(){
   const active = units.filter(u=>u.alive);
   const enemies = active.filter(u=>u.team==='enemy').length;
-  if(invasion.spawned && enemies > Math.min(4, invasionQaCap - 1)) return;
+  const cap = invasion.cap ?? invasionQaCap;
+  if(invasion.spawned && enemies > Math.min(4, cap - 1)) return;
   const occupied = new Set(active.map(hexKey));
-  const batch = Math.min(invasion.spawned ? 6 : 10, invasion.total - invasion.spawned, invasionQaCap - enemies);
+  const batch = Math.min(invasion.spawned ? 6 : 10, invasion.total - invasion.spawned, cap - enemies);
   for(let i=0;i<batch;i++){
     const direction = invasion.spawned % 6;
     const slots = allHexes.filter(h=>!occupied.has(hexKey(h)) && !isBlockedTile(h) && !hazardHexes.has(hexKey(h)));
@@ -5953,6 +5966,10 @@ function checkVictory(){
         .filter(([id])=>CHAMPION_CATALOG[id])
         .map(([id, current])=>[id, Object.fromEntries(Object.entries(current)
           .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
+      if(invasion?.rupture){
+        finishRuptureEncounter(won,stats);
+        return;
+      }
       waveReports.push({wave, result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
         ...(enemySpecialsEnabled ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
@@ -6095,7 +6112,108 @@ function hideGlobalPrepTimer(){
   const badge = document.getElementById('global-prep-timer');
   if(badge){ badge.style.display = 'none'; badge.classList.remove('danger'); }
 }
+const RUPTURE_RELICS = ['coroa_ferro','fragmento_corrompido','nucleo_rachadura'];
+let ruptureState = {version:1,status:'idle'};
+let ruptureStatsBefore = null;
+
+function equippedRuptureRelics(team,progress){
+  const carriers = RUPTURE_RELICS.map(relic=>({
+    relic,champion:team.find(id=>Object.hasOwn(CHAMPION_CATALOG,id) && progress[id]?.relicId===relic)
+  }));
+  return carriers.every(entry=>entry.champion) ? carriers : null;
+}
+
+function seedRuptureQa(){
+  const cases = {
+    none:[], one:[0], two:[0,1], inventory:[],
+    equipped:[0,1,2], outside:[0,1,2], repeated:[0,0,0], resolved:[0,1,2]
+  };
+  if(!Object.hasOwn(cases,ruptureQaCase)) return;
+  const roster = [...new Set([currentStarterChamp,'ferrha','frosk','voss'])].slice(0,3);
+  teamP1 = ruptureQaCase==='outside' ? roster.slice(0,2) : roster;
+  roster.forEach((id,index)=>{
+    owned[id] ||= {level:1,stars:1,copies:0,xp:0,itemIds:[]};
+    if(cases[ruptureQaCase][index]!==undefined) owned[id].relicId = RUPTURE_RELICS[cases[ruptureQaCase][index]];
+  });
+  if(ruptureQaCase==='inventory') RUPTURE_RELICS.forEach(id=>{ itemInventory[id]=1; });
+  if(ruptureQaCase==='resolved') ruptureState = {version:1,status:'fled',wave:2,choice:'flee',reward:0};
+}
+
+function showRuptureDecision(){
+  if(document.getElementById('experimental-rupture-choice')?.open) return;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'experimental-rupture-choice';
+  dialog.style.cssText = 'width:min(440px,90vw);padding:26px;background:#21192d;color:#f5e8ff;border:1px solid #a987c7;border-radius:12px';
+  dialog.innerHTML = '<h2>A Ruptura</h2><p>As três relíquias abriram uma fenda. Você pode seguir para a próxima onda ou enfrentar o que saiu dela.</p><button class="ghost-btn" data-choice="flee">Fugir</button> <button class="main-btn" data-choice="fight">Enfrentar</button>';
+  dialog.addEventListener('cancel',event=>event.preventDefault());
+  dialog.addEventListener('click',event=>{
+    const choice = event.target.closest('[data-choice]')?.dataset.choice;
+    if(!choice || ruptureState.status!=='pending') return;
+    ruptureState.choice = choice;
+    ruptureState.status = choice==='fight' ? 'started' : 'fled';
+    ruptureState.reward = 0;
+    dialog.close();
+    dialog.remove();
+    if(choice==='fight') startRuptureEncounter();
+    else {
+      saveGameSnapshot();
+      startNextNormalWave();
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function startRuptureEncounter(){
+  clearGameSnapshot();
+  setMenuLocked(true);
+  ruptureStatsBefore = structuredClone(matchStats);
+  resetRoundTracking();
+  const plan = Array.from({length:20},(_,index)=>{
+    const key = index%2 ? 'sylv' : 'ktul';
+    return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
+  });
+  invasion = {total:plan.length,spawned:0,rupture:true,cap:6,plan:planEnemySpecials(plan,20,true)};
+  startNewWaveLog(wave);
+  buildTeams(teamP1,[],false);
+  fillInvasion();
+  document.getElementById('banner').style.display='none';
+  log('A Ruptura — confronto especial antes da onda '+wave+'.','hl');
+  battleActive = true;
+  startBattleMusic();
+  showScreen('battle');
+  startBattleLoopIfNeeded();
+}
+
+function finishRuptureEncounter(won,stats){
+  ruptureState.status = won ? 'victory' : 'defeat';
+  ruptureState.encounter = {
+    planned:invasion.total,spawned:invasion.spawned,cap:invasion.cap,
+    elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
+    enemySpecials:enemySpecialReport(invasion.plan)
+  };
+  invasion = null;
+  matchStats = ruptureStatsBefore;
+  resetRoundTracking();
+  const banner = document.getElementById('banner');
+  banner.className = won ? 'win' : 'lose';
+  banner.textContent = won ? 'Ruptura vencida' : 'Derrota na Ruptura';
+  if(won){
+    safePrep = true;
+    saveGameSnapshot();
+    openPositionSelect(teamP1,'left',getPlayerZoneSlots(),'Após a Ruptura · Onda '+wave,positions=>{
+      teamP1Positions = positions;
+      finishPrepContinue();
+    },null,teamP1Positions);
+  } else {
+    stopBattleMusic();
+    document.getElementById('quit-battle-btn').style.display='block';
+    document.getElementById('view-summary-btn').style.display='block';
+  }
+}
+
 function startPrepTimer(){
+  if(ruptureQaCase && wave===1) seedRuptureQa();
   lastWonWave = wave;
   safePrep = mode==='pve';
   saveGameSnapshot();
@@ -6153,6 +6271,21 @@ function finishPrep(){
 }
 
 function finishPrepContinue(){
+  if(ruptureEnabled && mode==='pve' && !battleActive && safePrep && wave===lastWonWave+1){
+    if(ruptureState.status==='pending') return;
+    const carriers = equippedRuptureRelics(teamP1,owned);
+    if(ruptureState.status==='idle' && carriers){
+      ruptureState = {version:1,status:'pending',wave,carriers};
+      saveGameSnapshot();
+      showRuptureDecision();
+      return;
+    }
+  }
+  startNextNormalWave();
+}
+
+function startNextNormalWave(){
+  if(battleActive || (ruptureEnabled && !safePrep)) return;
   clearGameSnapshot();
   setMenuLocked(true);
   const fade = document.getElementById('wave-transition-fade');
