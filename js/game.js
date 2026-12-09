@@ -1402,7 +1402,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa2a-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa2b-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -5690,15 +5690,17 @@ function checkVictory(){
     const bannerEl = document.getElementById('banner');
     bannerEl.style.display='block';
     if(mode==='pve'){
+      // Experimental invasions count simultaneous elimination as a defeat.
+      const won = !enemyAlive && (!invasion || (playerAlive && invasion.spawned===invasion.total));
       const stats = Object.fromEntries(Object.entries(matchStats)
         .filter(([id])=>CHAMPION_CATALOG[id])
         .map(([id, current])=>[id, Object.fromEntries(Object.entries(current)
           .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
-      waveReports.push({wave, result:enemyAlive?'defeat':'victory',
+      waveReports.push({wave, result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
         ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
       invasion = null;
-      if(enemyAlive===false){
+      if(won){
         bannerEl.className='win'; bannerEl.textContent=`Onda ${wave} concluída!`;
         const aliveUnits = units.filter(u=>u.team==='player' && u.alive);
         let coinGain = 12 + wave*6;
