@@ -1,12 +1,16 @@
-const MUSIC_PREFERENCE = 'ferroLancaExperimentalMusicEnabled';
-const EFFECTS_PREFERENCE = 'ferroLancaExperimentalEffectsEnabled';
+const invasionQaParams = new URLSearchParams(location.search);
+const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
+const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
+const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : key;
+const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
+const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
 function readAudioPreference(key, fallback){
   try{
     const saved = localStorage.getItem(key);
     if(saved !== null) return saved === 'true';
     if(key === EFFECTS_PREFERENCE){
-      const legacy = localStorage.getItem('ferroLancaExperimentalSoundPref');
+      const legacy = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalSoundPref'));
       if(legacy === '0' || legacy === '1') return legacy === '1';
     }
     return fallback;
@@ -614,7 +618,7 @@ document.getElementById('guided-tutorial-btn').addEventListener('click', ()=>{
 document.getElementById('patchnotes-btn').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.toggle('open');
   document.getElementById('patchnotes-dot').classList.remove('show');
-  try{ localStorage.setItem('ferroLancaExperimentalNotesReadVersion', GAME_VERSION); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'), GAME_VERSION); }catch(e){}
 });
 document.getElementById('patchnotes-close').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.remove('open');
@@ -831,7 +835,7 @@ let matchStats = {}; // champId -> {damageDealt, damageTaken, kills}
 
 // Recordes pessoais — separados do save normal do jogo (que reseta ao recarregar a página).
 // Ficam guardados de verdade, pro Perfil mostrar o histórico da pessoa.
-const PERSONAL_RECORDS_KEY = 'ferroLancaExperimentalPersonalRecords';
+const PERSONAL_RECORDS_KEY = experimentalStorageKey('ferroLancaExperimentalPersonalRecords');
 let personalRecords = { maxWave: 0, maxDamageByChamp: {} };
 try{
   const rawRecords = localStorage.getItem(PERSONAL_RECORDS_KEY);
@@ -990,7 +994,7 @@ function elementSfx(element){
 }
 
 /* ============ CONQUISTAS ============ */
-const ACH_KEY = 'ferroLancaExperimentalAchievements_v1';
+const ACH_KEY = experimentalStorageKey('ferroLancaExperimentalAchievements_v1');
 const ACHIEVEMENTS = {
   wave10: {icon:'⚔️', name:'Sobrevivente', desc:'Alcance a onda 10'},
   wave20: {icon:'🛡️', name:'Veterano', desc:'Alcance a onda 20'},
@@ -1024,17 +1028,17 @@ try{
 let matchAchievements = new Set();
 
 let corruptedKillCount = 0;
-try{ corruptedKillCount = parseInt(localStorage.getItem('ferroLancaExperimentalCorruptedKills')||'0',10) || 0; }catch(e){}
+try{ corruptedKillCount = parseInt(localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalCorruptedKills'))||'0',10) || 0; }catch(e){}
 function trackCorruptedKill(){
   corruptedKillCount++;
-  try{ localStorage.setItem('ferroLancaExperimentalCorruptedKills', String(corruptedKillCount)); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalCorruptedKills'), String(corruptedKillCount)); }catch(e){}
   if(corruptedKillCount>=10) unlockAchievement('corrupted_hunter');
 }
 
 /* ============ PERFIL ============ */
-const PROFILE_NAME_KEY = 'ferroLancaExperimentalPlayerName';
+const PROFILE_NAME_KEY = experimentalStorageKey('ferroLancaExperimentalPlayerName');
 /* ============ PLACAR (Firestore) ============ */
-const LIKED_ENTRIES_KEY = 'ferroLancaExperimentalLikedEntries';
+const LIKED_ENTRIES_KEY = experimentalStorageKey('ferroLancaExperimentalLikedEntries');
 function getLikedEntries(){
   try{ return new Set(JSON.parse(localStorage.getItem(LIKED_ENTRIES_KEY) || '[]')); }catch(e){ return new Set(); }
 }
@@ -1053,7 +1057,7 @@ function buildMyTeamSnapshot(){
   }).filter(Boolean);
 }
 // Local outbox: only results explicitly approved by the player are queued.
-const PENDING_RECORDS_KEY = 'ferroLancaExperimentalPendingRecordsV1';
+const PENDING_RECORDS_KEY = experimentalStorageKey('ferroLancaExperimentalPendingRecordsV1');
 let pendingRecords = [];
 try {
   const saved = JSON.parse(localStorage.getItem(PENDING_RECORDS_KEY) || '[]');
@@ -1357,7 +1361,7 @@ function computeTeamSuggestion(teamIds){
 }
 let suggestionsEnabled = true;
 try{
-  const savedPref = localStorage.getItem('ferroLancaExperimentalSuggestionsEnabled');
+  const savedPref = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalSuggestionsEnabled'));
   if(savedPref!==null) suggestionsEnabled = savedPref==='1';
 }catch(e){}
 function setSuggestionsEnabled(on){
@@ -1366,12 +1370,12 @@ function setSuggestionsEnabled(on){
   btn.classList.toggle('on', on);
   btn.textContent = on ? 'Ligado' : 'Desligado';
   btn.title = on ? 'Sugestões de time (ligadas)' : 'Sugestões de time (desligadas)';
-  try{ localStorage.setItem('ferroLancaExperimentalSuggestionsEnabled', on?'1':'0'); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalSuggestionsEnabled'), on?'1':'0'); }catch(e){}
   if(!on) document.getElementById('suggestion-popup').classList.remove('show');
 }
 document.getElementById('suggestions-toggle-btn').addEventListener('click', ()=> setSuggestionsEnabled(!suggestionsEnabled));
 
-const MOBILE_EQUIP_KEY = 'ferroLancaExperimentalMobileEquip';
+const MOBILE_EQUIP_KEY = experimentalStorageKey('ferroLancaExperimentalMobileEquip');
 function readMobileEquipPreference(){
   try{ return localStorage.getItem(MOBILE_EQUIP_KEY); }catch(e){ return null; }
 }
@@ -1398,7 +1402,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa1-qa2';
+const EXPERIMENTAL_BUILD = 'adr-etapa2a-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -1409,7 +1413,7 @@ buildLabel.closest('h1').nextElementSibling.textContent =
 // Bolinha de "não lido" nas Notas — diferente do aviso acima, essa mostra até pra quem
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
 try{
-  const notesReadVersion = localStorage.getItem('ferroLancaExperimentalNotesReadVersion');
+  const notesReadVersion = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'));
   if(notesReadVersion !== GAME_VERSION){
     document.getElementById('patchnotes-dot').classList.add('show');
   }
@@ -3707,8 +3711,16 @@ function startPveRun(){
   ENEMY_TEMP = {}; wavePicks.forEach(w=>ENEMY_TEMP[w.key]=w.scaled);
   logHistory = [];
   startNewWaveLog(1);
-  buildTeams(teamP1, wavePicks.map(w=>w.key), false);
-  applyTempEnemyStats(wavePicks);
+  invasion = null;
+  if(invasionQaEnabled){
+    invasion = {total:50, spawned:0, enemy:Object.keys(ENEMY_CATALOG).find(key=>key==='ktul') || Object.keys(ENEMY_CATALOG)[0]};
+    buildTeams(teamP1, [], false);
+    fillInvasion();
+    log('Cenário QA de invasão: 50 inimigos, limite '+invasionQaCap+' simultâneos.', 'sys');
+  } else {
+    buildTeams(teamP1, wavePicks.map(w=>w.key), false);
+    applyTempEnemyStats(wavePicks);
+  }
   log(`Onda 1 iniciada!`, 'sys');
   logReinforcements(wavePicks, 1);
   checkDuoBanter(teamP1, banterNextRoundPve, wave);
@@ -3903,15 +3915,15 @@ function endPvpRoundAndContinue(){
 
 /* ============ SALVAR / CONTINUAR PARTIDA (Contra Bot) ============ */
 // Salva só em pontos seguros (início de cada onda) — não tenta gravar o estado vivo de uma luta em andamento.
-const SAVE_KEY = 'ferroLancaExperimentalSave_v1';
-const PREP_SAVE_KEY = 'ferroLancaExperimentalPrep_v2';
+const SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalSave_v1');
+const PREP_SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalPrep_v2');
 let safePrep = false;
 let lastWonWave = 0;
 refreshContinueCard();
 window.addEventListener('pagehide', ()=>saveGameSnapshot());
 
 function saveGameSnapshot(){
-  if(mode!=='pve' || !safePrep) return;
+  if(mode!=='pve' || !safePrep || invasionQaEnabled) return;
   const snapshot = {
     wave: lastWonWave + 1, lastWonWave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
@@ -3925,6 +3937,7 @@ function saveGameSnapshot(){
 
 function loadGameSnapshot(){
   try{
+    if(invasionQaEnabled) return null;
     const raw = localStorage.getItem(PREP_SAVE_KEY);
     const snap = raw ? JSON.parse(raw) : null;
     return snap && Number.isInteger(snap.wave) && snap.wave===snap.lastWonWave+1
@@ -3936,6 +3949,7 @@ function loadGameSnapshot(){
 
 function clearGameSnapshot(){
   safePrep = false;
+  if(invasionQaEnabled) return;
   try{ localStorage.removeItem(PREP_SAVE_KEY); localStorage.removeItem(SAVE_KEY); }catch(e){}
   refreshContinueCard();
 }
@@ -4073,12 +4087,12 @@ function buildMatchReport(){
   };
 }
 
-function downloadMatchReport(report){
+function downloadMatchReport(report, filename){
   const blob = new Blob([JSON.stringify(report, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `ferro-e-lanca-onda-${report.wave}.json`;
+  link.download = filename || `ferro-e-lanca-onda-${report.wave}.json`;
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url), 1000);
 }
@@ -5638,10 +5652,39 @@ function updateBattleLogic(dt){
   if(!finisherActive) checkVictory();
 }
 
+// Scenario is opt-in and limited to the first PvE wave.
+let invasion = null;
+
+function fillInvasion(){
+  const active = units.filter(u=>u.alive);
+  const enemies = active.filter(u=>u.team==='enemy').length;
+  if(invasion.spawned && enemies > Math.min(4, invasionQaCap - 1)) return;
+  const occupied = new Set(active.map(hexKey));
+  const batch = Math.min(invasion.spawned ? 6 : 10, invasion.total - invasion.spawned, invasionQaCap - enemies);
+  for(let i=0;i<batch;i++){
+    const direction = invasion.spawned % 6;
+    const slots = allHexes.filter(h=>!occupied.has(hexKey(h)) && !isBlockedTile(h) && !hazardHexes.has(hexKey(h)));
+    const projection = h=>[h.q,h.r,-h.q-h.r,-h.q,-h.r,h.q+h.r][direction];
+    slots.sort((a,b)=>projection(b)-projection(a));
+    const slot = slots[0];
+    if(!slot) break;
+    const key = invasion.enemy;
+    const enemy = makeUnit('invasion-'+invasion.spawned,'enemy',key,ENEMY_CATALOG[key],1,slot.q,slot.r);
+    enemy.hp = enemy.maxhp = 30;
+    enemy.atk = 1;
+    enemy.special = null;
+    units.push(enemy);
+    occupied.add(hexKey(slot));
+    invasion.spawned++;
+  }
+}
+
 function checkVictory(){
   if(!battleActive) return;
   const playerAlive = units.some(u=>u.team==='player'&&u.alive);
+  if(playerAlive && invasion) fillInvasion();
   const enemyAlive = units.some(u=>u.team==='enemy'&&u.alive);
+  if(playerAlive && invasion && invasion.spawned<invasion.total) return;
   if(!playerAlive || !enemyAlive){
     battleActive = false;
     const bannerEl = document.getElementById('banner');
@@ -5652,7 +5695,9 @@ function checkVictory(){
         .map(([id, current])=>[id, Object.fromEntries(Object.entries(current)
           .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
       waveReports.push({wave, result:enemyAlive?'defeat':'victory',
-        elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats});
+        elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
+        ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
+      invasion = null;
       if(enemyAlive===false){
         bannerEl.className='win'; bannerEl.textContent=`Onda ${wave} concluída!`;
         const aliveUnits = units.filter(u=>u.team==='player' && u.alive);
@@ -6685,11 +6730,45 @@ function startBattleLoopIfNeeded(){
 }
 const frameProfile = new URLSearchParams(location.search).get('profile')==='1' ? [] : null;
 let frameSampleIndex = 0;
+let frameCaptureActive = false;
 if(frameProfile){
   window.FerroFrameProfile = {
     snapshot:()=>frameProfile.slice(),
     reset:()=>{ frameProfile.length = 0; frameSampleIndex = 0; }
   };
+  const panel = document.createElement('details');
+  panel.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:90;max-width:min(520px,95vw);background:#16191e;color:#fff;padding:8px';
+  panel.innerHTML = '<summary>Diagnóstico de desempenho</summary><div></div><pre style="white-space:pre-wrap"></pre>';
+  const output = panel.querySelector('pre');
+  const capture = ()=>{
+    const frames = window.FerroFrameProfile.snapshot();
+    const column = key=>frames.map(frame=>frame[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+    const mean = values=>values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
+    const intervals = column('frameIntervalMs').filter(value=>value>0);
+    const percentile = p=>intervals[Math.max(0,Math.ceil(p*intervals.length)-1)] ?? null;
+    const averageMs = mean(intervals);
+    const means = Object.fromEntries(['workMs','simulationAndCameraMs','animationsMs','embersMs','comboMs','renderMs','activeUnits','floatingTexts','castEffects','arenaNodes']
+      .map(key=>[key,mean(column(key))]));
+    return {build:EXPERIMENTAL_BUILD, browser:navigator.userAgent, samples:frames.length,
+      fps:averageMs ? 1000/averageMs : null, averageMs, medianMs:percentile(.5), p95Ms:percentile(.95), p99Ms:percentile(.99), means, frames};
+  };
+  const show = ()=>{
+    const {frames,...summary} = capture();
+    output.textContent = JSON.stringify(summary,(_,value)=>typeof value==='number'?Number(value.toFixed(2)):value,2);
+  };
+  for(const [label,action] of [
+    ['Iniciar',()=>{ frameCaptureActive=true; output.textContent='Capturando…'; }],
+    ['Reiniciar',()=>{ window.FerroFrameProfile.reset(); frameCaptureActive=true; output.textContent='Capturando…'; }],
+    ['Encerrar',()=>{ frameCaptureActive=false; show(); }],
+    ['Exportar JSON',()=>downloadMatchReport(capture(),'ferro-frame-profile.json')]
+  ]){
+    const button = document.createElement('button');
+    button.type='button';
+    button.textContent=label;
+    button.onclick=action;
+    panel.querySelector('div').append(button);
+  }
+  document.body.append(panel);
 }
 function loop(ts){
   if(lastTs===null) lastTs = ts;
@@ -6697,7 +6776,7 @@ function loop(ts){
   lastTs = ts;
   frameCount++; fpsTimer += rawDt;
   if(fpsTimer >= 1000){ document.getElementById('fps').textContent = 'FPS: '+frameCount; frameCount=0; fpsTimer=0; }
-  const frameStart = frameProfile ? performance.now() : 0;
+  const frameStart = frameCaptureActive ? performance.now() : 0;
   updateDramaticCheck();
   updateCamera(rawDt);
   const dt = dramaticActive ? rawDt*0.4 : rawDt; // câmera lenta discreta no momento dramático
@@ -6706,7 +6785,7 @@ function loop(ts){
     if(fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
     else if(fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
   }
-  if(!frameProfile){
+  if(!frameCaptureActive){
     updateAnimations(dt);
     updateEmberEvents();
     updateComboState();
