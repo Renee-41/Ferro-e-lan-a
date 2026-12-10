@@ -1581,6 +1581,10 @@ let battleQueue = [];
 let fadeInTrack = false;
 let failedTracks = 0;
 let manualFade = 0;
+let musicManuallyPaused = false;
+let repeatBattleTrack = false;
+let battleHistory = [];
+let battleHistoryIndex = -1;
 
 function shuffleBattleQueue(exclude, includeAll){
   const queue = battleTracks.map((_,index)=>index).filter(index=>includeAll || index!==exclude);
@@ -1593,7 +1597,7 @@ function shuffleBattleQueue(exclude, includeAll){
 }
 
 function playBattleMusic(){
-  if(battleMusicActive && musicEnabled) battleMusic.play().catch(()=>{});
+  if(battleMusicActive && musicEnabled && !musicManuallyPaused) battleMusic.play().catch(()=>{});
 }
 
 function loadBattleTrack(index){
@@ -1602,12 +1606,17 @@ function loadBattleTrack(index){
   fadeInTrack = true;
   battleMusic.volume = 0;
   playBattleMusic();
+  syncBattlePlayer();
 }
 
 function startBattleMusic(){
   if(battleMusicActive) return;
   battleMusicActive = true;
   failedTracks = 0;
+  musicManuallyPaused = false;
+  repeatBattleTrack = false;
+  battleHistory = [0];
+  battleHistoryIndex = 0;
   battleQueue = shuffleBattleQueue(0, false);
   loadBattleTrack(0);
 }
@@ -1616,8 +1625,11 @@ function nextBattleTrack(){
   if(!battleMusicActive) return;
   cancelAnimationFrame(manualFade);
   manualFade = 0;
-  if(!battleQueue.length) battleQueue = shuffleBattleQueue(battleTrack, true);
-  loadBattleTrack(battleQueue.shift());
+  if(battleHistoryIndex+1===battleHistory.length){
+    if(!battleQueue.length) battleQueue = shuffleBattleQueue(battleTrack, true);
+    battleHistory.push(battleQueue.shift());
+  }
+  loadBattleTrack(battleHistory[++battleHistoryIndex]);
 }
 
 function stopBattleMusic(){
@@ -1626,9 +1638,16 @@ function stopBattleMusic(){
   manualFade = 0;
   battleMusic.pause();
   battleMusic.currentTime = 0;
+  syncBattlePlayer();
 }
 
-battleMusic.addEventListener('ended', ()=>{ failedTracks = 0; nextBattleTrack(); });
+battleMusic.addEventListener('ended', ()=>{
+  failedTracks = 0;
+  if(battleMusicActive && repeatBattleTrack){
+    battleMusic.currentTime = 0;
+    playBattleMusic();
+  } else nextBattleTrack();
+});
 battleMusic.addEventListener('error', ()=>{
   if(!battleMusicActive) return;
   if(++failedTracks >= battleTracks.length){
@@ -1662,19 +1681,20 @@ volumeSlider.addEventListener('input', ()=>{
   battleMusic.volume = musicVolume;
   try{ localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume)); }catch(e){}
 });
-const nextTrackButton = addAudioSetting('Próxima faixa','Avança a trilha durante a partida.',()=>{
+function fadeToBattleTrack(onComplete){
   if(!battleMusicActive || manualFade) return;
-  if(battleMusic.paused){ nextBattleTrack(); return; }
+  if(battleMusic.paused){ onComplete(); return; }
   const start = performance.now();
   const volume = battleMusic.volume;
   const fade = now=>{
     const progress = Math.min(1,(now-start)/320);
     battleMusic.volume = volume*(1-progress);
-    if(progress===1) nextBattleTrack();
+    if(progress===1){ manualFade = 0; onComplete(); }
     else manualFade = requestAnimationFrame(fade);
   };
   manualFade = requestAnimationFrame(fade);
-});
+}
+const nextTrackButton = addAudioSetting('Próxima faixa','Avança a trilha durante a partida.',()=>fadeToBattleTrack(nextBattleTrack));
 nextTrackButton.textContent = 'Avançar';
 
 const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partidas.',  ()=>{
@@ -1683,8 +1703,65 @@ const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partid
   renderAudioToggle(musicToggle, musicEnabled);
   if(musicEnabled) playBattleMusic();
   else battleMusic.pause();
+  syncBattlePlayer();
   document.dispatchEvent(new Event('ferro-lanca-music-change'));
 });
+
+const soundtrackPlayer = document.createElement('details');
+soundtrackPlayer.style.cssText = 'margin-top:10px;border-top:1px solid #3a3f47;padding-top:8px';
+soundtrackPlayer.open = !matchMedia('(max-width: 720px)').matches;
+soundtrackPlayer.innerHTML = `<summary>Trilha sonora · <span data-track-name></span></summary>
+  <div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">
+    <button class="ghost-btn" data-previous aria-label="Faixa anterior">⏮</button>
+    <button class="ghost-btn" data-play aria-label="Reproduzir música">▶</button>
+    <button class="ghost-btn" data-next aria-label="Próxima faixa">⏭</button>
+    <button class="ghost-btn" data-repeat aria-label="Repetir faixa" aria-pressed="false">↻</button>
+  </div>
+  <input type="range" min="0" max="0" step="0.1" value="0" aria-label="Posição da faixa" style="width:100%">
+  <small data-track-time>0:00 / —</small>`;
+document.getElementById('log').after(soundtrackPlayer);
+const playerTrackName = soundtrackPlayer.querySelector('[data-track-name]');
+const playerTime = soundtrackPlayer.querySelector('[data-track-time]');
+const playerSeek = soundtrackPlayer.querySelector('input');
+const playerPlay = soundtrackPlayer.querySelector('[data-play]');
+const playerPrevious = soundtrackPlayer.querySelector('[data-previous]');
+const playerNext = soundtrackPlayer.querySelector('[data-next]');
+const playerRepeat = soundtrackPlayer.querySelector('[data-repeat]');
+
+function syncBattlePlayer(){
+  const seconds = time=>`${Math.floor(time/60)}:${String(Math.floor(time%60)).padStart(2,'0')}`;
+  const duration = battleMusicActive && Number.isFinite(battleMusic.duration) ? battleMusic.duration : 0;
+  const current = battleMusicActive ? battleMusic.currentTime : 0;
+  const playing = battleMusicActive && !battleMusic.paused;
+  playerTrackName.textContent = battleMusicActive ? battleTracks[battleTrack][0] : 'Sem faixa';
+  playerPlay.disabled = !battleMusicActive || !musicEnabled;
+  playerPlay.title = musicEnabled ? '' : 'Música desligada nas Configurações';
+  playerPlay.textContent = playing ? 'Ⅱ' : '▶';
+  playerPlay.setAttribute('aria-label',playing ? 'Pausar música' : 'Reproduzir música');
+  playerPrevious.disabled = !battleMusicActive || battleHistoryIndex<1;
+  playerNext.disabled = playerRepeat.disabled = !battleMusicActive;
+  playerRepeat.setAttribute('aria-pressed',String(repeatBattleTrack));
+  playerSeek.disabled = !duration;
+  playerSeek.max = String(duration);
+  playerSeek.value = String(current);
+  playerTime.textContent = `${seconds(current)} / ${duration ? seconds(duration) : '—'}`;
+}
+
+playerPlay.onclick = ()=>{
+  if(battleMusic.paused){ musicManuallyPaused = false; playBattleMusic(); }
+  else { musicManuallyPaused = true; battleMusic.pause(); }
+  syncBattlePlayer();
+};
+playerPrevious.onclick = ()=>fadeToBattleTrack(()=>{
+  if(battleHistoryIndex>0) loadBattleTrack(battleHistory[--battleHistoryIndex]);
+});
+playerNext.onclick = ()=>fadeToBattleTrack(nextBattleTrack);
+playerRepeat.onclick = ()=>{ repeatBattleTrack = !repeatBattleTrack; syncBattlePlayer(); };
+playerSeek.oninput = ()=>{ if(!playerSeek.disabled) battleMusic.currentTime = Number(playerSeek.value); };
+for(const event of ['timeupdate','loadedmetadata','playing','pause','emptied']){
+  battleMusic.addEventListener(event,syncBattlePlayer);
+}
+syncBattlePlayer();
 
 const effectsToggle = addAudioSetting('Efeitos sonoros', 'Golpes, habilidades e outros efeitos do jogo.', ()=>{
   setSoundEnabled(!soundEnabled);
