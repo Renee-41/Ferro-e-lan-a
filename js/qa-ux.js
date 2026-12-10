@@ -3,7 +3,7 @@
   if(window.__ferroQaUxV1) return;
   window.__ferroQaUxV1=true;
 
-  const CLT_KEY='ferroLancaCltMode';
+  const CLT_KEY=window.FerroDistribution==='official' ? 'ferroLancaCltMode_ADR' : 'ferroLancaCltMode';
   let cltMode=false;
   try{ cltMode=localStorage.getItem(CLT_KEY)==='1'; }catch(_){ }
 

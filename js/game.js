@@ -1,4 +1,5 @@
-const releaseCandidate = window.FerroDistribution === 'candidate';
+const officialDistribution = window.FerroDistribution === 'official';
+const releaseCandidate = officialDistribution || window.FerroDistribution === 'candidate';
 const invasionQaParams = new URLSearchParams(releaseCandidate ? '' : location.search);
 const unifiedCampaign = releaseCandidate || invasionQaParams.get('campaign')==='unified';
 const stackLab = invasionQaParams.get('stackLab');
@@ -14,6 +15,7 @@ const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') :
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = unifiedCampaign || invasionQaParams.get('specials')==='1';
 function experimentalStorageKey(key){
+  if(officialDistribution) return window.FerroSaveCompat.officialKey(key);
   if(releaseCandidate) return key+'ReleaseCandidate';
   if(unifiedCampaign) key += 'UnifiedCampaignQA';
   if(transitionQa) key += 'WaveTransitionQA';
@@ -23,6 +25,10 @@ function experimentalStorageKey(key){
   if(ruptureQaCase) key += '-Relics-'+ruptureQaCase;
   else if(!ruptureEnabled && enemySpecialsEnabled) key += 'EnemySpecialsQA';
   return stacksEnabled ? key+'StacksQA' : key;
+}
+if(officialDistribution){
+  try{ window.FerroSaveCompat.migrateOfficialProfile(localStorage); }
+  catch(error){ console.warn('Preferências oficiais mantidas na origem.',error); }
 }
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
@@ -950,6 +956,10 @@ function ensureMatchStats(champId){
   if(!matchStats[champId]) matchStats[champId] = {damageDealt:0, damageTaken:0, kills:0, deaths:0};
   return matchStats[champId];
 }
+function recordMatchDeath(unit){
+  const stats = ensureMatchStats(unit.champId);
+  stats.deaths = (stats.deaths ?? 0)+1;
+}
 let roundSurvivorChampId = null;
 
 /* ============ SCREEN NAV ============ */
@@ -1313,7 +1323,7 @@ async function renderLeaderboard(){
     label.append(select);
     statusEl.before(label);
   }
-  if(!leaderboardFixture && !window.__lb?.ready){
+  if(!leaderboardFixture && !window.FerroHistoricalLeaderboard){
     statusEl.textContent = 'Placar indisponível no momento (sem conexão com o banco de dados).';
     listEl.innerHTML = '';
     return;
@@ -1326,8 +1336,7 @@ async function renderLeaderboard(){
       if(invasionQaParams.get('fail')===field) throw new Error('Falha simulada de consulta.');
       snap = makeLeaderboardFixture(field);
     } else {
-      const {db,collection,getDocs,query,orderBy,limit} = window.__lb;
-      snap = await getDocs(query(collection(db,'leaderboard'),orderBy(field,'desc'),limit(30)));
+      snap = await window.FerroHistoricalLeaderboard.read(field);
     }
     if(request!==leaderboardRequest) return;
     statusEl.textContent = snap.empty ? 'Nenhum registro nesta visualização.' : leaderboardFixture ? 'Dados fictícios · QA' : '';
@@ -1369,7 +1378,7 @@ async function renderLeaderboard(){
   }
 }
 
-if(leaderboardFixture){
+if(leaderboardFixture || officialDistribution){
   const nav = document.querySelector('[data-screen=leaderboard]');
   nav.hidden=false;
   nav.style.display='';
@@ -1551,7 +1560,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc1-ruptura';
+const EXPERIMENTAL_BUILD = 'adr-rc2';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -4465,7 +4474,6 @@ const SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalSave_v1');
 const PREP_SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalPrep_v2');
 let safePrep = false;
 let lastWonWave = 0;
-refreshContinueCard();
 window.addEventListener('pagehide', ()=>saveGameSnapshot());
 
 function saveGameSnapshot(){
@@ -4482,11 +4490,31 @@ function saveGameSnapshot(){
   try{ localStorage.setItem(PREP_SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
 }
 
+// These tokens were saved by main's late-game module. The module registers their
+// definitions asynchronously, after the continue card first checks storage.
+const LEGACY_BLESSING_IDS = [
+  'sede_forja','vidro_vivo','ultimo_de_pe','aposta_rachadura','tempestade_caotica','sangue_no_chao',
+  'ritmo_quebrado','pacto_gigante','forge_atk','forge_hp','forge_speed','forge_wild','forge_wild_atk',
+  'forge_wild_hp','forge_wild_speed','forge_wild_enemy','blessing_reroll_spent','rupture_sem_freio',
+  'rupture_fome','rupture_titas','rupture_ouro_maldito','rupture_instavel','rupture_ultimo'
+];
+function snapshotCatalogs(){
+  return {
+    items:ITEM_CATALOG, achievements:ACHIEVEMENTS, enemies:ENEMY_CATALOG, specials:ENEMY_CYCLIC_SPECIALS,
+    stances:COMBAT_STANCES, blessings:{...Object.fromEntries(LEGACY_BLESSING_IDS.map(id=>[id,true])),...BLESSINGS}
+  };
+}
+
 function loadGameSnapshot(){
   try{
     if(invasionQaEnabled) return null;
-    return window.FerroSaveCompat.decode(localStorage.getItem(PREP_SAVE_KEY),CHAMPION_CATALOG);
-  }catch(e){ return null; }
+    const catalogs = snapshotCatalogs();
+    if(officialDistribution) window.FerroSaveCompat.migrateOfficialSnapshot(localStorage,CHAMPION_CATALOG,catalogs);
+    return window.FerroSaveCompat.decode(localStorage.getItem(PREP_SAVE_KEY),CHAMPION_CATALOG,catalogs);
+  }catch(error){
+    console.warn('Preparação não carregada; os dados de origem foram preservados.',error);
+    return null;
+  }
 }
 
 function clearGameSnapshot(){
@@ -5101,7 +5129,7 @@ function updateEmberEvents(){
         if(t.hp<=0){
           t.hp=0; t.alive=false;
           log(`${t.name} vaporizou!`, 'sys');
-          if(t.team==='player'){ roundDeaths.push(t.name); ensureMatchStats(t.champId).deaths++; }
+          if(t.team==='player'){ roundDeaths.push(t.name); recordMatchDeath(t); }
         }
       }
     }
@@ -5458,11 +5486,14 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     }
     if(attacker.team==='player'){
       const stats = ensureMatchStats(attacker.champId);
-      stats.damageDealt += dmg;
+      stats.damageDealt = (stats.damageDealt ?? 0) + dmg;
       if(corruptionTick) stats.corruptionDamage = (stats.corruptionDamage || 0)+dmg;
       if(!invasion?.rupture) checkDamageRecord(attacker.champId, stats.damageDealt);
     }
-    if(target.team==='player') ensureMatchStats(target.champId).damageTaken += dmg;
+    if(target.team==='player'){
+      const stats = ensureMatchStats(target.champId);
+      stats.damageTaken = (stats.damageTaken ?? 0) + dmg;
+    }
     if(attacker.isTentacle){
       spawnCastEffect(target.rx, target.ry, '#4f9fd4');
       triggerScreenShake(attacker.tentacleFrenzy ? 6 : 4, 140);
@@ -5610,7 +5641,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
           spawnFloatText(ghostTarget.rx, ghostTarget.ry-40, 'EXECUTADO!', '#8fd4e8');
           spawnCastEffect(ghostTarget.rx, ghostTarget.ry, '#8fd4e8');
           log(`${target.name} executa ${ghostTarget.name} na hora com o gelo!`, 'hl');
-          if(ghostTarget.team==='player'){ roundDeaths.push(ghostTarget.name); ensureMatchStats(ghostTarget.champId).deaths++; }
+          if(ghostTarget.team==='player'){ roundDeaths.push(ghostTarget.name); recordMatchDeath(ghostTarget); }
           triggerScreenShake(10, 260);
           target.ghostUntil = now + 3000*passiveAmp(target);
           if(mode==='pve' && ghostTarget.team==='enemy' && !units.some(o=>o.alive && o.team==='enemy')){
@@ -5662,7 +5693,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       target.hp=0; target.alive=false;
       if(stacksEnabled) explodeCombustion(target);
       log(`${target.name} caiu em combate.`, 'sys');
-      if(target.team==='player'){ roundDeaths.push(target.name); ensureMatchStats(target.champId).deaths++; }
+      if(target.team==='player'){ roundDeaths.push(target.name); recordMatchDeath(target); }
       if(target.team==='corrupted'){
         const nearby = units.filter(o=>o.alive && hexDistance(o,target)<=1);
         if(nearby.length){
@@ -5722,7 +5753,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
           if(!corruptionTick) spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
         }
         const stats = ensureMatchStats(attacker.champId);
-        stats.kills++;
+        stats.kills = (stats.kills ?? 0)+1;
         if(corruptionTick) stats.corruptionKills = (stats.corruptionKills || 0)+1;
         if(stacksEnabled && attacker.champId==='nyx' && attacker.alive) triggerPredatoryInstinct(attacker);
         if(hasItem(attacker,'fragmento_corrompido') && Math.random()<0.25 && attacker.alive && attacker.hp<attacker.maxhp){
@@ -6280,7 +6311,7 @@ function updateBattleLogic(dt){
       u.voltraDetonating = false;
       u.hp = 0; u.alive = false;
       log(`${u.name} caiu em combate.`, 'sys');
-      if(u.team==='player'){ roundDeaths.push(u.name); ensureMatchStats(u.champId).deaths++; }
+      if(u.team==='player'){ roundDeaths.push(u.name); recordMatchDeath(u); }
       triggerElectricShockwave(u, u);
       return;
     }
@@ -6313,7 +6344,7 @@ function updateBattleLogic(dt){
         } else {
           u.hp = 0; u.alive = false; u.ghostUntil = 0;
           log(`${u.name} não resistiu e caiu de vez.`, 'sys');
-          if(u.team==='player'){ roundDeaths.push(u.name); ensureMatchStats(u.champId).deaths++; }
+          if(u.team==='player'){ roundDeaths.push(u.name); recordMatchDeath(u); }
           return;
         }
       } else {
@@ -6437,7 +6468,7 @@ function updateBattleLogic(dt){
             spawnFloatText(landingX, landingY-58, 'Golpe aéreo: último sopro', '#c9d9e8', 'dramatic');
             log(`${u.name}: "Golpe aéreo: último sopro"`, 'hl');
             log(`${u.name} executa ${kickTarget.name}!`, 'hl');
-            if(kickTarget.team==='player'){ roundDeaths.push(kickTarget.name); ensureMatchStats(kickTarget.champId).deaths++; }
+            if(kickTarget.team==='player'){ roundDeaths.push(kickTarget.name); recordMatchDeath(kickTarget); }
             spawnCastEffect(kickTarget.rx, kickTarget.ry, '#c9d9e8');
             // arremessa o corpo em outro inimigo próximo — atordoa, sem causar dano
             const others = units.filter(o=>o.alive && o.team===kickTarget.team && o.id!==kickTarget.id && hexDistance(kickTarget,o)<=2);
@@ -8159,6 +8190,8 @@ function loop(ts){
   }
   requestAnimationFrame(loop);
 }
+
+refreshContinueCard();
 
 // Explicitly launched by QA. Never starts a fixture on refresh.
 if(transitionQa){

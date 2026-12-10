@@ -9,7 +9,9 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("destination", type=pathlib.Path, help="Empty or existing static output directory")
 parser.add_argument("--source-tree", help="Verified remote tree for an equivalent checkout without the source commit")
-parser.add_argument("--candidate", action="store_true", help="Build isolated RC rehearsal without URL flags")
+distribution = parser.add_mutually_exclusive_group()
+distribution.add_argument("--official", action="store_true", help="Build the proposed official package at the root URL")
+distribution.add_argument("--candidate", action="store_true", help="Build isolated RC rehearsal without URL flags")
 parser.add_argument("--source", required=True, help="Full SHA of the published source commit")
 args = parser.parse_args()
 if not re.fullmatch(r"[a-f0-9]{40}", args.source):
@@ -49,28 +51,47 @@ def modules(name):
     return re.findall(r"\['[^']+',\s*'(js/[^']+)'\]", read(name))
 
 html = read("index.html")
-candidate_html, replacements = re.subn(
-    r'(?=<script src="\./js/game\.js\?)',
-    '<script>window.FerroDistribution = "candidate";</script>\n',
-    html,
-)
-if replacements != 1:
-    raise SystemExit("Expected exactly one game entry point")
-candidate_entry = "index.html" if args.candidate else "candidate.html"
-data = candidate_html.encode("utf-8")
-(args.destination / candidate_entry).write_bytes(data)
-hashes[candidate_entry] = hashlib.sha256(data).hexdigest()
-if args.candidate:
-    (args.destination / "candidate.html").unlink(missing_ok=True)
+def entry_html(mode):
+    entry, replacements = re.subn(
+        r'(?=<script src="\./js/game\.js\?)',
+        f'<script>window.FerroDistribution = "{mode}";</script>\n',
+        html,
+    )
+    if replacements != 1:
+        raise SystemExit("Expected exactly one game entry point")
+    if mode == "official":
+        entry = entry.replace("connect-src 'self'", "connect-src 'self' https://firestore.googleapis.com", 1)
+        entry = entry.replace('<script src="./js/game.js?', '<script src="./js/leaderboard-read.js?v=adr-rc2"></script>\n<script src="./js/game.js?', 1)
+    return entry
+
+entries = {"index.html": "official" if args.official else "candidate"} if args.official or args.candidate else {
+    "candidate.html": "candidate", "release.html": "official",
+}
+for filename, mode in entries.items():
+    data = entry_html(mode).encode("utf-8")
+    (args.destination / filename).write_bytes(data)
+    hashes[filename] = hashlib.sha256(data).hexdigest()
+for filename in ("candidate.html", "release.html"):
+    if filename not in entries:
+        (args.destination / filename).unlink(missing_ok=True)
+candidate_entry = "index.html" if args.official or args.candidate else "candidate.html"
+notes = subprocess.check_output(["git", "show", "HEAD:docs/notas-alem-da-rachadura.md"], cwd=root)
+(args.destination / "release-notes.md").write_bytes(notes)
+hashes["release-notes.md"] = hashlib.sha256(notes).hexdigest()
 build = re.search(r"const EXPERIMENTAL_BUILD = '([^']+)'", read("js/game.js")).group(1)
 manifest = {
     "source": args.source,
     "sourceTree": tree,
     "build": build,
-    "distribution": "candidate" if args.candidate else "experimental",
+    "distribution": "official" if args.official else "candidate" if args.candidate else "experimental",
     "candidateEntry": candidate_entry,
+    "entryModes": entries,
+    "officialEntry": "index.html" if args.official else "release.html" if not args.candidate else None,
     "scripts": {
-        "htmlOrder": re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', html),
+        "htmlOrder": re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', read("index.html")),
+        "htmlOrderByEntry": {
+            name: re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', read(name)) for name in entries
+        },
         "dynamicExecutionOrder": [
             *modules("js/camera-controls.js"),
             *modules("js/gameplay-polish.js"),
@@ -82,7 +103,8 @@ manifest = {
         "Copy tracked index.html, version.json, css, js and assets from HEAD without altering bytes.",
         "Exclude preview-v1 and the official Firebase connector from publication.",
         "Generate this manifest. Hosting configuration belongs to the preview repository.",
-        f"Enable the isolated candidate profile in {candidate_entry}.",
+        "Select the distribution per entry, before game initialization.",
+        "Official entry enables only the bounded Firestore history reader and its CSP origin.",
     ],
     "sha256": hashes,
 }

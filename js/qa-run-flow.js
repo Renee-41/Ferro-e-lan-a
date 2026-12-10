@@ -3,7 +3,8 @@
   if(window.__ferroQaRunFlowV1) return;
   window.__ferroQaRunFlowV1=true;
 
-  const AUTO_KEY=window.FerroDistribution==='candidate' ? 'ferroLancaAutoRoundsReleaseCandidate' : 'ferroLancaQaAutoRounds';
+  const AUTO_KEY=window.FerroDistribution==='official' ? 'ferroLancaAutoRoundsADR' :
+    window.FerroDistribution==='candidate' ? 'ferroLancaAutoRoundsReleaseCandidate' : 'ferroLancaQaAutoRounds';
   const arena=document.getElementById('arena');
   const wrap=arena&&arena.closest('.arena-wrap');
   let autoRounds=false;
@@ -29,9 +30,10 @@
     const s=getComputedStyle(el);
     return s.display!=='none' && s.visibility!=='hidden' && el.getClientRects().length>0;
   }
-  function buttonByText(text){
-    const want=String(text).trim().toUpperCase();
-    return [...document.querySelectorAll('button')].find(b=>visible(b) && String(b.textContent||'').trim().toUpperCase()===want)||null;
+  function positionControl(id){
+    const button=document.getElementById(id);
+    return document.getElementById('screen-position')?.classList.contains('active') &&
+      visible(button) ? button : null;
   }
 
   /* A ficha de recomendação captura o clique antes do inventário. Dentro da mochila,
@@ -79,14 +81,14 @@
   document.body.appendChild(floatActions);
   floatActions.addEventListener('click',e=>{
     const proxy=e.target.closest('[data-qa-proxy]'); if(!proxy)return;
-    const original=buttonByText(proxy.dataset.qaProxy==='confirm'?'CONFIRMAR POSIÇÕES':'POSIÇÕES PADRÃO');
+    const original=positionControl(proxy.dataset.qaProxy==='confirm'?'confirm-position-btn':'reset-position-btn');
     if(original && !original.disabled){
       original.click();
       if(proxy.dataset.qaProxy==='confirm') placementUnlocked=false;
     }
   });
   function syncFloatingActions(){
-    const confirm=buttonByText('CONFIRMAR POSIÇÕES');
+    const confirm=positionControl('confirm-position-btn');
     const proxyConfirm=floatActions.querySelector('[data-qa-proxy="confirm"]');
     if(proxyConfirm) proxyConfirm.disabled=!!(confirm&&confirm.disabled);
     floatActions.classList.toggle('show',placementUnlocked && !!confirm && !autoRounds);
@@ -95,11 +97,10 @@
   document.addEventListener('click',e=>{
     const btn=e.target&&e.target.closest?e.target.closest('button'):null;
     if(!btn) return;
-    const text=String(btn.textContent||'').trim().toUpperCase();
-    if(text==='PULAR'){
+    if(btn.id==='skip-prep-btn'){
       placementUnlocked=true;
       setTimeout(syncFloatingActions,80);
-    }else if(text==='CONFIRMAR POSIÇÕES'){
+    }else if(btn.id==='confirm-position-btn'){
       placementUnlocked=false;
       setTimeout(syncFloatingActions,0);
     }
@@ -131,15 +132,17 @@
 
   let autoBusy=false;
   function autoStep(){
-    if(!autoRounds || autoBusy) return;
-    const skip=buttonByText('PULAR');
-    const confirm=buttonByText('CONFIRMAR POSIÇÕES');
-    const defaults=buttonByText('POSIÇÕES PADRÃO');
+    if(!autoRounds || autoBusy || mode!=='pve' || !safePrep || battleActive || waveAssemblyPending ||
+      visible(document.getElementById('intro-preshow')) || visible(document.getElementById('intro-screen')) ||
+      document.querySelector('dialog[open], #blessing-overlay.show')) return;
+    const interval=document.getElementById('prep-overlay');
+    const skip=document.getElementById('skip-prep-btn');
+    const confirm=positionControl('confirm-position-btn');
+    const defaults=positionControl('reset-position-btn');
     let target=null;
-    if(skip && !skip.disabled) target=skip;
-    else if(confirm){
-      if(confirm.disabled && defaults && !defaults.disabled) target=defaults;
-      else if(!confirm.disabled) target=confirm;
+    if(wave===lastWonWave && interval?.contains(skip) && visible(skip) && !skip.disabled) target=skip;
+    else if(wave===lastWonWave+1 && posConfirmCallback && confirm){
+      target=confirm.disabled ? (defaults && !defaults.disabled ? defaults : null) : confirm;
     }
     if(!target) return;
     autoBusy=true;
