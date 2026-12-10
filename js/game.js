@@ -6488,7 +6488,12 @@ function updateBattleLogic(dt){
       u.actionTimer += 900/effSpeed;
     }
   });
-  if(!finisherActive) checkVictory();
+}
+
+function advanceBattleTick(dt){
+  updateBattleLogic(dt);
+  // Legacy modules can record healing after the core simulation returns.
+  if(!finisherActive && window.FerroBattleTime?.getSpeed()!==0) checkVictory();
 }
 
 // Scenario is opt-in and limited to the first PvE wave.
@@ -7898,9 +7903,9 @@ function loop(ts){
   updateCamera(rawDt);
   const dt = dramaticActive ? rawDt*0.4 : rawDt; // câmera lenta discreta no momento dramático
   if(battleActive){
-    updateBattleLogic(dt);
-    if(fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
-    else if(fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
+    advanceBattleTick(dt);
+    if(battleActive && fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
+    else if(battleActive && fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
   }
   if(!frameCaptureActive){
     updateAnimations(dt);
