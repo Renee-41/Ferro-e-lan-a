@@ -1539,7 +1539,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa3-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa3b-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -2836,7 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
-  ima:['ima','ferrha','voss'],
+  ima:['ima','ferrha','voss'], imaSolo:['ima'],
   vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
   kairo:['kairo','ferrha','voss'], combined:['vulkan','nymara','kairo']
 };
@@ -3457,6 +3457,7 @@ function log(msg, cls){
 }
 
 function startNewWaveLog(waveNum){
+  stackEvents = [];
   waveStartStats = structuredClone(matchStats);
   waveStartedAt = performance.now();
   logHistory.push({wave:waveNum, lines:[]});
@@ -3512,7 +3513,7 @@ function makeUnit(id, team, champId, def, level, q, r, statOverride, stars, item
     frostburnActive: false, frostburnTimer: 0, shockedUntil: 0,
     iceUsed: false, ghostUntil: 0, ghostTargetId: null, stoneSkinUsed: false, barrierFollowupDone: false,
     gelidaRevivesUsed: 0, gelidaDmgBuffUntil: 0,
-    imaUsesLeft: 3,
+    imaUsesLeft: 3, domainUsesLeft: 3,
     comboUsed: false, comboActive: false, comboHitsDone: 0, comboTargetId: null, comboNextAt: 0, comboBaseDmg: 0, comboHpArmed: true,
     comboPhase: null, overloadUntil: 0,
     shecryUltUsed: false, shecryUltStartAt: 0, shecryUltUntil: 0, shecryShield: 0,
@@ -5913,6 +5914,10 @@ function consumeNegativeControl(unit,dt){
 }
 
 let magneticDomain = null;
+let stackEvents = [];
+function recordStackEvent(type, detail){
+  if(stacksEnabled && stackEvents.length<200) stackEvents.push({type,...detail});
+}
 let resolvingDomainHit = false;
 
 function domainPriority(enemy){
@@ -5920,7 +5925,7 @@ function domainPriority(enemy){
 }
 
 function beginMagneticDomain(dt){
-  const ima = units.find(unit=>unit.alive && unit.team==='player' && unit.champId==='ima' && unit.imaUsesLeft>0);
+  const ima = units.find(unit=>unit.alive && unit.team==='player' && unit.champId==='ima' && unit.domainUsesLeft>0);
   if(!ima) return;
   ima.domainCooldown = (ima.domainCooldown ?? 3500)-dt;
   if(ima.domainCooldown>0 || ima.negativeControls?.length) return;
@@ -5937,14 +5942,17 @@ function beginMagneticDomain(dt){
   }
   for(const unit of pair) unit.inMagneticDomain = true;
   units = units.filter(unit=>!pair.includes(unit));
-  ima.imaUsesLeft--;
+  ima.domainUsesLeft--;
   ima.domainCooldown = 3000;
   magneticDomain = {pair,stolen,remaining:5000,timers:pair.map(unit=>Math.max(0,unit.actionTimer))};
-  log(`Ímã isola ${target.name} no Domínio Ferromagnético.`,'hl');
+  log(`Ímã isola ${target.name} no Domínio Ferromagnético · ${ima.domainUsesLeft} usos restantes.`,'hl');
+  recordStackEvent('domain-start',{target:target.id,category:['tanque','lutador','atirador'][domainPriority(target)],stolen,remainingUses:ima.domainUsesLeft});
 }
 
 function endMagneticDomain(){
-  const {pair:[ima,target],stolen} = magneticDomain;
+  const {pair:[ima,target],stolen,timers,remaining} = magneticDomain;
+  ima.actionTimer = Math.max(0,timers[0]);
+  target.actionTimer = Math.max(0,timers[1]);
   const won = ima.alive && !target.alive;
   for(const [key,value] of Object.entries(stolen)){
     if(!won) ima[key] -= value;
@@ -5954,6 +5962,7 @@ function endMagneticDomain(){
     ima.special = target.special;
     ima.hitCount = 0;
   }
+  recordStackEvent('domain-end',{target:target.id,result:won?'victory':ima.alive?'expired':'defeat',durationMs:5000-remaining,retained:won?stolen:{},copied:won && Object.hasOwn(ENEMY_CYCLIC_SPECIALS,target.special)?target.special:null,remainingUses:ima.domainUsesLeft});
   magneticDomain = null;
   for(const unit of [ima,target]){
     unit.inMagneticDomain = false;
@@ -6346,7 +6355,7 @@ function fillInvasion(){
 
 function checkVictory(){
   if(!battleActive) return;
-  if(magneticDomain) return;
+  if(magneticDomain){ if(invasion) fillInvasion(); return; }
   const playerAlive = units.some(u=>u.team==='player'&&u.alive);
   if(playerAlive && invasion) fillInvasion();
   const enemyAlive = units.some(u=>u.team==='enemy'&&u.alive);
@@ -6366,7 +6375,7 @@ function checkVictory(){
         finishRuptureEncounter(won,stats);
         return;
       }
-      waveReports.push({wave, result:won?'victory':'defeat',
+      waveReports.push({wave, ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {}), result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
         ...((enemySpecialsEnabled || stackLab) ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
         ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
@@ -6595,7 +6604,8 @@ function finishRuptureEncounter(won,stats){
   ruptureState.encounter = {
     planned:invasion.total,spawned:invasion.spawned,cap:invasion.cap,
     elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
-    enemySpecials:enemySpecialReport(invasion.plan)
+    enemySpecials:enemySpecialReport(invasion.plan),
+    ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {})
   };
   invasion = null;
   matchStats = ruptureStatsBefore;
