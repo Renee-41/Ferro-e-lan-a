@@ -8,7 +8,12 @@ const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='
 const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
-const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '') : enemySpecialsEnabled ? key+'EnemySpecialsQA' : stacksEnabled ? key+'StacksQA' : key;
+function experimentalStorageKey(key){
+  if(invasionQaEnabled) return key+'InvasionQA';
+  if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
+  else if(enemySpecialsEnabled) key += 'EnemySpecialsQA';
+  return stacksEnabled ? key+'StacksQA' : key;
+}
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
