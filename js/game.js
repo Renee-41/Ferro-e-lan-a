@@ -3,9 +3,10 @@ const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
 const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
 const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='1';
+const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
-const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA' : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
+const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '') : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
@@ -1412,7 +1413,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa2e-qa1';
+const EXPERIMENTAL_BUILD = 'adr-refino-qa9';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -4303,7 +4304,7 @@ document.getElementById('view-summary-btn').addEventListener('click', ()=>{
   showScreen('summary');
 });
 
-function buildMatchReport(){
+function buildMatchReport(result='defeat'){
   const ranking = Object.entries(matchStats)
     .filter(([champId])=>CHAMPION_CATALOG[champId])
     .sort(([, a], [, b])=>b.damageDealt - a.damageDealt)
@@ -4322,7 +4323,7 @@ function buildMatchReport(){
     lastWonWave,
     waves: waveReports,
     ...(ruptureEnabled ? {rupture:ruptureState} : {}),
-    result: 'defeat',
+    result,
     wave,
     bestWave: bestWaveEver,
     team: buildMyTeamSnapshot(),
@@ -4345,7 +4346,8 @@ function downloadMatchReport(report, filename){
 function renderMatchSummary(){
   const report = buildMatchReport();
   document.getElementById('summary-headline').textContent =
-    `Derrota na onda ${report.wave} — última vencida: ${report.lastWonWave} · melhor onda alcançada: ${report.bestWave}`;
+    (report.rupture?.status==='defeat' ? `Derrota na Ruptura — antes da onda ${report.rupture.wave}` : `Derrota na onda ${report.wave}`)
+    + ` · Última onda normal vencida: ${report.lastWonWave} · Melhor onda alcançada: ${report.bestWave}`;
   const tableEl = document.getElementById('summary-table');
   const maxDamage = report.ranking[0]?.damageDealt || 1;
   tableEl.innerHTML = report.ranking.length ? report.ranking.map((stats, index)=>`
@@ -4355,6 +4357,21 @@ function renderMatchSummary(){
         value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
       <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Mitigado registrado: ${stats.damageMitigated ?? 'sem dados'} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
     </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
+  const encounter = report.rupture?.encounter;
+  if(encounter){
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Confronto especial · A Ruptura';
+    const overview = document.createElement('p');
+    overview.textContent = `${report.rupture.status==='victory'?'Vitória':'Derrota'} · ${encounter.spawned}/${encounter.planned} entradas · ${report.rupture.reward ?? 0} moedas`;
+    section.append(heading,overview);
+    for(const [id,stats] of Object.entries(encounter.stats)){
+      const line = document.createElement('p');
+      line.textContent = `${CHAMPION_CATALOG[id]?.name || id} · Dano: ${stats.damageDealt ?? 0} · Recebido: ${stats.damageTaken ?? 0} · Mitigado: ${stats.damageMitigated ?? 0} · Abates: ${stats.kills ?? 0} · Mortes: ${stats.deaths ?? 0}`;
+      section.append(line);
+    }
+    tableEl.append(section);
+  }
   const download = document.createElement('button');
   download.type = 'button';
   download.className = 'ghost-btn';
@@ -6184,6 +6201,9 @@ function showRuptureDecision(){
     if(choice==='fight') startRuptureEncounter();
     else {
       saveGameSnapshot();
+      if(ruptureFixture==='flee'){
+        downloadMatchReport(buildMatchReport('continued'),'ferro-e-lanca-ruptura-fuga.json');
+      }
       startNextNormalWave();
     }
   });
@@ -6204,6 +6224,12 @@ function startRuptureEncounter(){
   startNewWaveLog(wave);
   buildTeams(teamP1,[],false);
   fillInvasion();
+  if(ruptureFixture==='loss'){
+    for(const unit of units){
+      if(unit.team==='player'){ unit.hp = 1; unit.atk = 1; }
+      else { unit.range = 20; unit.atk = 100; unit.actionTimer = 100; }
+    }
+  }
   document.getElementById('banner').style.display='none';
   log('A Ruptura — confronto especial antes da onda '+wave+'.','hl');
   battleActive = true;
