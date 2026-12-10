@@ -701,6 +701,40 @@ const CHAMPION_CATALOG = {
   voltra:{name:'Voltra',element:'eletrico',role:'Tecelã de Correntes',cost:135,hp:110,atk:16,range:3,speed:1,special:null,desc:'Corrente Elétrica: cada ataque eletrifica o alvo, reduzindo a velocidade dele com base no seu ataque — e se outro inimigo estiver a até 3 blocos, o efeito se propaga pra ele também (25% mais fraco a cada salto). Reação em Cadeia: cada inimigo tocado pela corrente dá 1 carga; ao acumular 10, ela entra em Sobrecarga por 5s. Se ela morrer durante esse período, fica imune por 4s carregando energia ao máximo antes de explodir numa onda de choque que atinge a arena inteira — puxa todo inimigo pra perto de onde ela caiu, paralisa todos por 5s e causa dano extra (mais forte quanto mais inimigos estiverem eletrificados/por perto).'},
 };
 
+if(stacksEnabled) CHAMPION_CATALOG.vulkan = {name:'Vulkan',element:'metal',role:'Suporte · Ferreiro de Guerra',cost:90,hp:155,atk:10,range:1,speed:0.9,desc:'Experimental · Têmpera reforça por seis segundos os bônus de ataque, velocidade e defesa dos equipamentos de um aliado próximo.'};
+
+function updateTemper(unit,dt){
+  if(unit.temper){
+    unit.temper.remaining -= dt;
+    if(unit.temper.remaining<=0){
+      for(const [key,bonus] of Object.entries(unit.temper.bonuses)) unit[key] -= bonus;
+      unit.temper = null;
+    }
+  }
+  if(unit.champId!=='vulkan') return;
+  unit.temperCooldown = (unit.temperCooldown ?? 6000)-dt;
+  if(unit.temperCooldown>0) return;
+  const nearby = units.filter(ally=>ally.alive && ally!==unit && ally.team===unit.team &&
+    ally.itemIds?.length && !ally.temper && hexDistance(unit,ally)<=3);
+  nearby.sort((a,b)=>Number(!!a.wasTempered)-Number(!!b.wasTempered) || hexDistance(unit,a)-hexDistance(unit,b));
+  for(const ally of nearby){
+    const def = CHAMPION_CATALOG[ally.champId];
+    if(!def) continue;
+    const progress = {level:ally.level,stars:ally.stars,itemIds:ally.itemIds};
+    const equipped = computeUnitStats(def,progress);
+    const plain = computeUnitStats(def,{...progress,itemIds:[]});
+    const bonuses = Object.fromEntries(['atk','speed','dmgReduction'].map(key=>[key,Math.max(0,(equipped[key]-plain[key])*.25)]));
+    if(!Object.values(bonuses).some(Boolean)) continue;
+    for(const [key,bonus] of Object.entries(bonuses)) ally[key] += bonus;
+    ally.temper = {remaining:6000,bonuses};
+    ally.wasTempered = true;
+    unit.temperCooldown = 6000;
+    log(`Vulkan usa Têmpera em ${ally.name}.`,'hl');
+    spawnCastEffect(ally.rx,ally.ry,'#efa962');
+    return;
+  }
+}
+
 const ITEM_CATALOG = {
   luneta:{name:'Luneta de Longo Alcance', kind:'longa distância', cost:60, desc:'+1 de alcance e +15% de dano — só faz efeito em Stack Users de alcance 2+.', effect:{range:1, atkPct:0.15, appliesTo:'ranged'}},
   mira:{name:'Mira Telescópica', kind:'longa distância', cost:65, desc:'+20% de velocidade de ataque — só faz efeito em Stack Users de alcance 2+.', effect:{speedPct:0.20, appliesTo:'ranged'}},
@@ -6096,6 +6130,7 @@ function updateBattleLogic(dt){
       u.emberCooldown -= dt;
       if(u.emberCooldown <= 0) triggerEmberItem(u);
     }
+    if(stacksEnabled) updateTemper(u,dt);
     const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
     u.actionTimer -= actionDt;
     if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
