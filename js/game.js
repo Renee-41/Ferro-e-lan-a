@@ -2836,6 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  pyra:['pyra','ferrha','voss'],
   nyx:['nyx','ferrha','voss'],
   ima:['ima','ferrha','voss'], imaSolo:['ima'],
   vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
@@ -5210,6 +5211,35 @@ function spawnCastEffect(x,y,color){
   castEffects.push({x,y,color,age:0,life:450});
 }
 
+let combustionBlastActive = false;
+
+function updateCombustion(unit,dt){
+  const burn = unit.combustion;
+  if(!burn) return;
+  burn.remaining -= dt;
+  while(unit.alive && burn.nextTick>0 && burn.nextTick > burn.remaining){
+    burn.nextTick -= 1000;
+    const before = unit.hp;
+    applyDamage(burn.source,unit,burn.damage,'COMBUSTÃO');
+    recordStackEvent('pyra-tick',{target:unit.id,damage:Math.max(0,before-unit.hp)});
+  }
+  if(burn.remaining<=0) unit.combustion = null;
+}
+
+function explodeCombustion(unit){
+  const burn = unit.combustion;
+  unit.combustion = null;
+  if(!burn || combustionBlastActive) return;
+  combustionBlastActive = true;
+  try{
+    for(const enemy of units.filter(other=>other.alive && other.team!==burn.source.team && hexDistance(other,unit)<=1)){
+      const before = enemy.hp;
+      applyDamage(burn.source,enemy,burn.blast,'EXPLOSÃO');
+      recordStackEvent('pyra-blast',{target:enemy.id,damage:Math.max(0,before-enemy.hp)});
+    }
+  } finally { combustionBlastActive = false; }
+}
+
 function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
   if((attacker.inMagneticDomain || target.inMagneticDomain) && !resolvingDomainHit) return;
   const now = performance.now();
@@ -5477,6 +5507,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       });
     } else {
       target.hp=0; target.alive=false;
+      if(stacksEnabled) explodeCombustion(target);
       log(`${target.name} caiu em combate.`, 'sys');
       if(target.team==='player'){ roundDeaths.push(target.name); ensureMatchStats(target.champId).deaths++; }
       if(target.team==='corrupted'){
@@ -5876,6 +5907,10 @@ function doAction(u){
       }
     }
 
+    if(stacksEnabled && u.champId==='pyra' && u.team==='player'){
+      const source = {id:u.id,champId:u.champId,name:u.name,team:u.team,element:u.element,alive:false};
+      target.combustion = {source,remaining:3000,nextTick:2001,damage:Math.max(1,Math.round(u.atk*.18)),blast:Math.max(1,Math.round(u.atk*.45))};
+    }
     if(u.champId==='voltra'){
       applyDamage(u,target,dmg);
       if(target.alive) applyElectricChain(u, target, null, u.rx, u.ry);
@@ -6029,6 +6064,8 @@ function updateBattleLogic(dt){
   const now = performance.now();
   units.forEach(u=>{
     if(!u.alive) return;
+
+    if(stacksEnabled){ updateCombustion(u,dt); if(!u.alive) return; }
 
     if(u.voltraDetonating && now >= u.voltraDetonateUntil){
       u.voltraDetonating = false;
