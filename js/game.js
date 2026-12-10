@@ -1,12 +1,14 @@
 const invasionQaParams = new URLSearchParams(location.search);
-const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
+const stackLab = invasionQaParams.get('stackLab');
+const stacksEnabled = !!stackLab || invasionQaParams.get('stacks')==='1';
+const invasionQaEnabled = invasionQaParams.get('invasion')==='1' || !!stackLab;
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
 const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
 const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='1';
 const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
-const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '') : enemySpecialsEnabled ? key+'EnemySpecialsQA' : key;
+const experimentalStorageKey = key=>invasionQaEnabled ? key+'InvasionQA' : ruptureEnabled ? key+'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '') : enemySpecialsEnabled ? key+'EnemySpecialsQA' : stacksEnabled ? key+'StacksQA' : key;
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
 const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
@@ -642,11 +644,13 @@ const SPECIAL_CHARGE_THRESHOLD = {lanca:3, cura:4, perfuro:4, rajada:3, furia:4,
 const ADVANTAGES = [['agua','fogo'],['fogo','gelo'],['gelo','terra'],['terra','eletrico'],['eletrico','metal'],['metal','vento'],['vento','agua']];
 // Resistência de controle: Metal resiste bastante (metade da duração) a atordoamento/controle vindo
 // de qualquer elemento QUE NÃO SEJA elétrico (a eletricidade conduz pelo metal sem perder força).
-function applyCC(target, ms, sourceElement){
+function applyCC(target, ms, sourceElement, source=null, kind='stun'){
   let mult = 1;
   if(target.element==='metal') mult = sourceElement==='eletrico' ? 0.75 : 0.5;
-  const reduced = ms*mult;
-  target.actionTimer += reduced;
+  const reduced = ms*mult*(target.controlResistanceRemaining>0 ? .5 : 1);
+  if(stacksEnabled){
+    (target.negativeControls ||= []).push({kind,source:source?.id ?? null,element:sourceElement,remaining:reduced});
+  } else target.actionTimer += reduced;
   return reduced;
 }
 function elemMultiplier(atk,def){
@@ -1457,7 +1461,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-refino-qa9';
+const EXPERIMENTAL_BUILD = 'adr-etapa3-qa1';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -2753,7 +2757,16 @@ function resetMatchProgression(){
   itemInventory = {};
 }
 
-const STARTER_CHOICES = ['voss','zeph','pyra','frosk'];
+const STACK_LAB_TEAMS = {
+  vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
+  kairo:['kairo','ferrha','voss'], combined:['vulkan','nymara','kairo']
+};
+const STARTER_CHOICES = Object.hasOwn(STACK_LAB_TEAMS,stackLab) ? STACK_LAB_TEAMS[stackLab] : ['voss','zeph','pyra','frosk'];
+function seedStackLab(){
+  for(const id of STACK_LAB_TEAMS[stackLab] || []){
+    owned[id] = {stars:1,copies:0,level:1,xp:0,itemIds:id==='ferrha'||id==='kairo'?['manopla']:id==='voss'?['luneta']:[]};
+  }
+}
 let currentStarterChamp = 'ferrha';
 
 function openStarterPick(){
@@ -2783,6 +2796,7 @@ function openStarterPick(){
       clearGameSnapshot();
       resetRoundTracking();
       resetMatchProgression();
+      seedStackLab();
       if(arenaExpanded){ arenaExpanded = false; RADIUS = 4; regenerateAllHexes(); }
       document.getElementById('confirm-team-btn').textContent = 'Confirmar';
       openTeamSelect('Monte seu time inicial (1 a 3 — pode crescer até 5 comprando na Loja)');
@@ -2916,7 +2930,7 @@ let teamDraft = [];
 function openTeamSelect(title){
   const prefillSource = editingMidRunSide==='p2' ? teamP2 : teamP1;
   const initialSoloTeam = mode==='pve' && !inMatch && owned[currentStarterChamp]
-    ? [currentStarterChamp]
+    ? (STACK_LAB_TEAMS[stackLab] || [currentStarterChamp])
     : [];
   teamDraft = editingMidRun ? [...prefillSource] : initialSoloTeam;
   document.getElementById('teamselect-title').textContent = title;
@@ -4048,14 +4062,14 @@ function startPveRun(){
   startNewWaveLog(1);
   invasion = null;
   if(invasionQaEnabled){
-    const keys = enemySpecialsEnabled || invasionFixture ? ['ktul','sylv'] : ['ktul'];
+    const keys = enemySpecialsEnabled || invasionFixture || stackLab ? ['ktul','sylv'] : ['ktul'];
     const plan = Array.from({length:50},(_,index)=>{
       const key = keys[index%keys.length];
       return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
     });
     const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
     const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
-    invasion = {total:plan.length,spawned:0,plan:planEnemySpecials(plan,distributionWave)};
+    invasion = {total:plan.length,spawned:0,plan:planEnemySpecials(plan,distributionWave,enemySpecialsEnabled || !!stackLab)};
     if(enemySpecialsEnabled && (invasionFixture==='heal' || invasionFixture==='heal-full')){
       const assigned = plan.find(pick=>pick.experimentalSpecial);
       if(assigned && assigned!==plan[0]){
@@ -4066,6 +4080,10 @@ function startPveRun(){
     }
 
     buildTeams(teamP1, [], false);
+    if(STACK_LAB_TEAMS[stackLab]){
+      Object.assign(plan[0],{experimentalSpecial:'congelamento'});
+      Object.assign(plan[1],{experimentalSpecial:'perfuro'});
+    }
     fillInvasion();
     if(invasionFixture==='win'){
       for(const unit of units.filter(unit=>unit.team==='player')){
@@ -5470,6 +5488,7 @@ function applyElectricChain(u, target, visited, fromX, fromY){
   const hopFactor = Math.pow(0.75, visited.size-1);
   target.electroSlowPct = baseSlowPct*hopFactor;
   target.electroSlowUntil = now + 3000;
+  if(stacksEnabled) target.slowSource = u.id;
   spawnFloatText(target.rx, target.ry-30, 'ELETRIFICADO', '#f5e663');
   spawnCastEffect(target.rx, target.ry, '#f5e663');
   if(fromX!==undefined) spawnLightningBolt(fromX, fromY, target.rx, target.ry);
@@ -5734,7 +5753,7 @@ function doAction(u){
         applyDamage(u,target,freezeDmg,'❄');
         if(target.alive){
           const stunMs = u.champId==='frosk' ? 1500 : 500;
-          const appliedMs = applyCC(target, stunMs, 'gelo');
+          const appliedMs = applyCC(target, stunMs, 'gelo', u, 'freeze');
           if(u.specialTelemetry) u.specialTelemetry.control.push({
             kind:'freeze', target:target.id, requestedMs:stunMs, appliedMs
           });
@@ -5785,6 +5804,18 @@ function doAction(u){
     if(u.stance==='defensive' && !target.taunt && u.stanceWait++ < 2) return;
     if(!tryMoveToward(u, target) && target!==original) tryMoveToward(u, original);
   }
+}
+
+function consumeNegativeControl(unit,dt){
+  unit.controlResistanceRemaining = Math.max(0,(unit.controlResistanceRemaining||0)-dt);
+  const queue = unit.negativeControls;
+  while(dt>0 && queue?.length){
+    const used = Math.min(dt,queue[0].remaining);
+    queue[0].remaining -= used;
+    dt -= used;
+    if(queue[0].remaining<=0) queue.shift();
+  }
+  return dt;
 }
 
 function updateBattleLogic(dt){
@@ -6065,8 +6096,9 @@ function updateBattleLogic(dt){
       u.emberCooldown -= dt;
       if(u.emberCooldown <= 0) triggerEmberItem(u);
     }
-    u.actionTimer -= dt;
-    if(u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
+    const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
+    u.actionTimer -= actionDt;
+    if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
       doAction(u);
       const inFrenzy = u.frenzyUntil && now < u.frenzyUntil;
       let effSpeed = inFrenzy ? (u.speed||1)*1.8 : (u.speed||1);
@@ -6112,6 +6144,10 @@ function fillInvasion(){
     enemy.atk = 1;
     enemy.special = null;
     applyEnemySpecialPlan(enemy,pick);
+    if(stackLab && invasion.spawned<2 && !invasion.rupture){
+      enemy.hitCount = SPECIAL_CHARGE_THRESHOLD[enemy.special]-1;
+      enemy.hp = enemy.maxhp = 75;
+    }
     if(!invasion.rupture && (invasionFixture==='heal' || invasionFixture==='heal-full')){
       if(invasion.spawned===0){ enemy.hitCount=3; enemy.range=20; enemy.cantMove=true; enemy.actionTimer=900; }
       if(invasion.spawned===1 && invasionFixture==='heal') enemy.hp=25;
@@ -6146,7 +6182,7 @@ function checkVictory(){
       }
       waveReports.push({wave, result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
-        ...(enemySpecialsEnabled ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
+        ...((enemySpecialsEnabled || stackLab) ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
         ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
       invasion = null;
       if(won){
