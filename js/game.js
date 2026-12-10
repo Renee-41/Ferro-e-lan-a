@@ -7931,7 +7931,7 @@ const frameProfile = invasionQaParams.get('profile')==='1' ? [] : null;
 let frameSampleIndex = 0;
 let frameCaptureActive = false;
 let framePathMs = 0, framePathCalls = 0, frameTargetMs = 0, frameTargetCalls = 0;
-const skipHiddenArena = invasionQaParams.get('renderHidden')==='0';
+const skipHiddenArena = invasionQaParams.get('renderHidden')!=='1';
 if(frameProfile){
   window.FerroFrameProfile = {
     snapshot:()=>frameProfile.slice(),
