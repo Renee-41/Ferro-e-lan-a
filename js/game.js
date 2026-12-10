@@ -1,6 +1,7 @@
 const invasionQaParams = new URLSearchParams(location.search);
 const stackLab = invasionQaParams.get('stackLab');
 const stacksEnabled = !!stackLab || invasionQaParams.get('stacks')==='1';
+const combustionSplash = stacksEnabled && invasionQaParams.get('combustion')==='splash';
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1' || !!stackLab;
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
 const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
@@ -9,6 +10,7 @@ const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') :
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
 function experimentalStorageKey(key){
+  if(combustionSplash) key += 'CombustionSplashQA';
   if(invasionQaEnabled) return key+'InvasionQA';
   if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
   else if(enemySpecialsEnabled) key += 'EnemySpecialsQA';
@@ -4568,6 +4570,7 @@ function buildMatchReport(result='defeat'){
     version: GAME_VERSION,
     build: EXPERIMENTAL_BUILD,
     lastWonWave,
+    ...(stacksEnabled ? {combustionVariant:combustionSplash?'splash':'direct'} : {}),
     waves: waveReports,
     ...(ruptureEnabled ? {rupture:ruptureState} : {}),
     result,
@@ -5246,6 +5249,14 @@ function spawnCastEffect(x,y,color){
 
 let combustionBlastActive = false;
 
+function applyCombustion(unit,target,origin){
+  if(!stacksEnabled || unit.champId!=='pyra' || unit.team!=='player' || !target.alive || target.inMagneticDomain) return;
+  const action = target.combustion ? 'refresh' : 'apply';
+  const source = {id:unit.id,champId:unit.champId,name:unit.name,team:unit.team,element:unit.element,alive:false};
+  target.combustion = {source,remaining:3000,nextTick:2000,damage:Math.max(1,Math.round(unit.atk*.18)),blast:Math.max(1,Math.round(unit.atk*.45))};
+  recordStackEvent('pyra-combustion',{source:unit.id,target:target.id,origin,action});
+}
+
 function updateCombustion(unit,dt){
   const burn = unit.combustion;
   if(!burn) return;
@@ -5254,7 +5265,7 @@ function updateCombustion(unit,dt){
     burn.nextTick -= 1000;
     const before = unit.hp;
     applyDamage(burn.source,unit,burn.damage,'COMBUSTÃO');
-    recordStackEvent('pyra-tick',{target:unit.id,damage:Math.max(0,before-unit.hp)});
+    recordStackEvent('pyra-tick',{source:burn.source.id,target:unit.id,damage:Math.max(0,before-unit.hp)});
   }
   if(burn.remaining<=0) unit.combustion = null;
 }
@@ -5268,7 +5279,7 @@ function explodeCombustion(unit){
     for(const enemy of units.filter(other=>other.alive && other.team!==burn.source.team && hexDistance(other,unit)<=1)){
       const before = enemy.hp;
       applyDamage(burn.source,enemy,burn.blast,'EXPLOSÃO');
-      recordStackEvent('pyra-blast',{target:enemy.id,damage:Math.max(0,before-enemy.hp)});
+      recordStackEvent('pyra-blast',{source:burn.source.id,trigger:unit.id,target:enemy.id,damage:Math.max(0,before-enemy.hp)});
     }
   } finally { combustionBlastActive = false; }
 }
@@ -5978,10 +5989,7 @@ function doAction(u){
       }
     }
 
-    if(stacksEnabled && u.champId==='pyra' && u.team==='player'){
-      const source = {id:u.id,champId:u.champId,name:u.name,team:u.team,element:u.element,alive:false};
-      target.combustion = {source,remaining:3000,nextTick:2000,damage:Math.max(1,Math.round(u.atk*.18)),blast:Math.max(1,Math.round(u.atk*.45))};
-    }
+    applyCombustion(u,target,'direct');
     if(u.champId==='voltra'){
       applyDamage(u,target,dmg);
       if(target.alive) applyElectricChain(u, target, null, u.rx, u.ry);
@@ -5999,7 +6007,12 @@ function doAction(u){
       if(u.hitCount%3===0){
         const enemies = units.filter(o=>o.alive && o.team!==u.team && o.id!==target.id);
         enemies.sort((a,b)=>hexDistance(target,a)-hexDistance(target,b));
-        if(enemies[0] && hexDistance(target,enemies[0])<=1){ applyDamage(u, enemies[0], u.atk, '✹'); spawnCastEffect(enemies[0].rx, enemies[0].ry, u.color); }
+        const secondary = enemies[0];
+        if(secondary && hexDistance(target,secondary)<=1){
+          if(combustionSplash) applyCombustion(u,secondary,'native-explosion');
+          applyDamage(u,secondary,u.atk,'✹');
+          spawnCastEffect(secondary.rx,secondary.ry,u.color);
+        }
       }
     }
 
