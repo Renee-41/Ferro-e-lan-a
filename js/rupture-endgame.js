@@ -458,7 +458,7 @@
         }
         const go=()=>{ basePrep(); ensureForgeButton(); };
         const marker=`rupture_checkpoint_${w}`;
-        if(new URLSearchParams(location.search).get('rupture')!=='1' && isPve() && w>=80 && w%10===0 && !has(marker)) showRuptureChoice(go);
+        if((typeof ruptureEnabled==='undefined' || !ruptureEnabled) && isPve() && w>=80 && w%10===0 && !has(marker)) showRuptureChoice(go);
         else go();
       };
     }

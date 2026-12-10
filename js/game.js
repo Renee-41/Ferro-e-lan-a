@@ -1,5 +1,6 @@
-const invasionQaParams = new URLSearchParams(location.search);
-const unifiedCampaign = invasionQaParams.get('campaign')==='unified';
+const releaseCandidate = window.FerroDistribution === 'candidate';
+const invasionQaParams = new URLSearchParams(releaseCandidate ? '' : location.search);
+const unifiedCampaign = releaseCandidate || invasionQaParams.get('campaign')==='unified';
 const stackLab = invasionQaParams.get('stackLab');
 const stacksEnabled = unifiedCampaign || !!stackLab || invasionQaParams.get('stacks')==='1';
 const combustionSplash = stacksEnabled && invasionQaParams.get('combustion')==='splash';
@@ -13,6 +14,7 @@ const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') :
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = unifiedCampaign || invasionQaParams.get('specials')==='1';
 function experimentalStorageKey(key){
+  if(releaseCandidate) return key+'ReleaseCandidate';
   if(unifiedCampaign) key += 'UnifiedCampaignQA';
   if(transitionQa) key += 'WaveTransitionQA';
   if(combustionSplash) key += 'CombustionSplashQA';
@@ -1567,7 +1569,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa4a1-qa14';
+const EXPERIMENTAL_BUILD = 'adr-rc0';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -7925,7 +7927,7 @@ function startBattleLoopIfNeeded(){
   lastTs = null; frameCount=0; fpsTimer=0;
   requestAnimationFrame(loop);
 }
-const frameProfile = new URLSearchParams(location.search).get('profile')==='1' ? [] : null;
+const frameProfile = invasionQaParams.get('profile')==='1' ? [] : null;
 let frameSampleIndex = 0;
 let frameCaptureActive = false;
 let framePathMs = 0, framePathCalls = 0, frameTargetMs = 0, frameTargetCalls = 0;
