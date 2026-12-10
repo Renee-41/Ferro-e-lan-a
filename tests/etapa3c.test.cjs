@@ -67,6 +67,18 @@ test('Sobrecarga em HP parcial, quase cheio e cheio reconcilia autocura',()=>{
   assert.equal(direct.get(1),70);
 });
 
+test('A entrada HTML contabiliza a Sobrecarga sem o módulo opcional',()=>{
+  const stats = {};
+  const finish = load('finishRaioCombo',{
+    stacksEnabled:true,window:{},ensureMatchStats:()=>stats,
+    log:()=>{},spawnCastEffect:()=>{},recordStackEvent:()=>{}
+  });
+  const unit = {team:'player',champId:'raio',hp:50,maxhp:100};
+  finish(unit,0);
+  finish(unit,0);
+  assert.deepEqual(stats,{healingReceived:50,selfHealing:50});
+});
+
 test('Combustão diferencia aplicação e renovação e bloqueia cascata de mortes',()=>{
   const pyra = {id:1,team:'player',champId:'pyra',atk:20};
   const [primary,secondary,third] = [2,3,4].map(id=>({id,team:'enemy',alive:true,hp:3}));

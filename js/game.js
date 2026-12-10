@@ -713,6 +713,8 @@ const CHAMPION_CATALOG = {
 if(stacksEnabled) CHAMPION_CATALOG.vulkan = {name:'Vulkan',element:'metal',role:'Suporte · Ferreiro de Guerra',cost:90,hp:155,atk:10,range:1,speed:0.9,desc:'Experimental · Têmpera reforça em 25% os bônus de ataque, velocidade e defesa do equipamento de um aliado em até três hexágonos. Duração e recarga de seis segundos.'};
 
 if(stacksEnabled){
+  CHAMPION_CATALOG.ima.desc = 'Domínio Ferromagnético: até três duelos por onda, com ou sem Ferrha. Cada duelo dura até cinco segundos.';
+  CHAMPION_CATALOG.raio.desc = 'Imune durante o Combo Relâmpago. Multiplicador final de 5×. Ao entrar em Sobrecarga, recupera até 60% do HP máximo e fica vulnerável, sem ações normais, por cinco segundos.';
   CHAMPION_CATALOG.nyx.desc = 'Instinto Predatório: após um abate, avança um passo em direção ao inimigo elegível com menor percentual de HP em até quatro hexágonos. Somente o próximo impacto recebe +35% de dano, inclusive em Rajada. Intervalo de 1,8 segundo.';
   CHAMPION_CATALOG.pyra.desc = 'Combustão: ataques diretos queimam por três segundos. ' +
     (combustionSplash ? 'Nesta variante, a Explosão nativa também aplica ou renova a queimadura no alvo secundário adjacente. ' : 'A Explosão nativa atinge um alvo secundário adjacente a cada três ataques. ') +
@@ -4618,6 +4620,7 @@ function renderMatchSummary(){
       <meter aria-label="Dano causado em relação ao primeiro lugar" min="0" max="${maxDamage}"
         value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
       <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Mitigado registrado: ${stats.damageMitigated ?? 'sem dados'} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
+      <div class="champ-stats">Cura recebida: ${stats.healingReceived} · Autocura: ${stats.selfHealing} · Cura de suporte: ${stats.healingDone}</div>
     </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
   const encounter = report.rupture?.encounter;
   if(encounter){
@@ -4930,7 +4933,13 @@ function finishRaioCombo(u, now){
     const before = u.hp;
     u.hp = Math.min(u.maxhp,u.hp+Math.round(u.maxhp*.6));
     const heal = u.hp - before;
-    window.FerroSupportStats?.recordHeal(u,u,heal);
+    if(window.FerroSupportStats){
+      window.FerroSupportStats.recordHeal(u,u,heal);
+    } else if(heal>0){
+      const stats = ensureMatchStats(u.champId);
+      stats.healingReceived = (stats.healingReceived ?? 0) + heal;
+      stats.selfHealing = (stats.selfHealing ?? 0) + heal;
+    }
     recordStackEvent('raio-overload',{heal,durationMs:5000});
     log('Raio entra em Sobrecarga e fica vulnerável por 5 segundos.','hl');
     spawnCastEffect(u.rx,u.ry,'#f5e663');
