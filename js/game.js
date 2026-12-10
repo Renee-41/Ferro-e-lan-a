@@ -2836,6 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  zeph:['zeph','ferrha','voss'],
   pyra:['pyra','ferrha','voss'],
   nyx:['nyx','ferrha','voss'],
   ima:['ima','ferrha','voss'], imaSolo:['ima'],
@@ -5767,6 +5768,38 @@ function triggerPredatoryInstinct(nyx){
   }
 }
 
+function unitStaminaTick(unit,dt){
+  const position = hexKey(unit);
+  unit.strideCooldown = Math.max(0,(unit.strideCooldown||0)-dt);
+  if(!unit.strideCooldown) unit.strideActive = false;
+  if(!unit.strideActive && unit.staminaPosition===position && !unit.strideCooldown){
+    unit.stamina = Math.min(4,(unit.stamina ?? 4)+dt/1200);
+  }
+  unit.staminaPosition = position;
+}
+
+function zephStride(unit,target){
+  if(!stacksEnabled || unit.champId!=='zeph' || unit.team!=='player' || unit.cantMove || unit.negativeControls?.length) return;
+  const stamina = unit.stamina ?? 4;
+  if(stamina<1 || (unit.strideCooldown>0 && !unit.strideActive)) return;
+  const occupied = occupiedMap();
+  const distance = hexDistance(unit,target);
+  const slot = neighbors(unit).find(hex=>inGrid(hex) && !isBlockedTile(hex) &&
+    occupied[hexKey(hex)]===undefined && hexDistance(hex,target)>=distance && hexDistance(hex,target)<=unit.range);
+  if(!slot) return;
+  unit.q = slot.q;
+  unit.r = slot.r;
+  const point = hexToPixel(slot.q,slot.r);
+  unit.targetRx = point.x;
+  unit.targetRy = point.y;
+  checkPortalTeleport(unit);
+  unit.stamina = stamina-1;
+  unit.strideActive = unit.stamina>=1;
+  unit.strideCooldown = 1800;
+  unit.strideShot = true;
+  recordStackEvent('zeph-stride',{remaining:unit.stamina});
+}
+
 function doAction(u){
   // pilares da Jedegar viram alvo de verdade — se tiver um por perto, tem uma chance boa
   // de atacar ele em vez do inimigo normal, senão eles nunca eram destruídos na prática.
@@ -5782,7 +5815,8 @@ function doAction(u){
   const dist = hexDistance(u,target);
   if(dist <= u.range){
     if(u.stance==='defensive') u.stanceWait = 0;
-    if(u.range>1 && dist===1 && !u.cantMove && performance.now() >= (u.kiteCooldownUntil||0)){
+    zephStride(u,target);
+    if(!u.strideShot && u.range>1 && dist===1 && !u.cantMove && performance.now() >= (u.kiteCooldownUntil||0)){
       // atiradores tentam se afastar do corpo a corpo, mas só a cada 5s (senão fica fugindo toda hora)
       const occ = occupiedMap();
       const retreatOptions = neighbors(u).filter(n=>inGrid(n) && !isBlockedTile(n) && occ[hexKey(n)]===undefined && hexDistance(n,target) > dist);
@@ -6342,6 +6376,9 @@ function updateBattleLogic(dt){
     if(stacksEnabled){
       updateTemper(u,dt);
       useSereneTide(u,dt,now);
+      if(u.champId==='zeph' && u.team==='player'){
+        unitStaminaTick(u,dt);
+      }
       if(u.predatoryCooldown>0) u.predatoryCooldown -= dt;
       if(u.interruptCooldown>0) u.interruptCooldown -= dt;
     }
@@ -6363,6 +6400,7 @@ function updateBattleLogic(dt){
         const strength = Math.max(0, 1 - elapsed/totalDur);
         effSpeed *= (1 - 0.30*strength);
       }
+      if(u.strideShot){ effSpeed *= 1.2; u.strideShot = false; }
       u.actionTimer += 900/effSpeed;
     }
   });
@@ -7239,6 +7277,11 @@ function renderFrame(){
     fill.setAttribute('fill', u.hp/u.maxhp>0.35 ? '#7bbf6a' : '#c94d3d');
     g.appendChild(fill);
 
+    if(stacksEnabled && u.champId==='zeph' && u.team==='player'){
+      const stamina = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      for(const [key,value] of Object.entries({x:drawX-barW/2,y:drawY+barYOffset+barH+6,width:barW*(u.stamina??4)/4,height:2,fill:'#77d8a0'})) stamina.setAttribute(key,value);
+      g.appendChild(stamina);
+    }
     const manaThresh = SPECIAL_CHARGE_THRESHOLD[u.special];
     if(manaThresh){
       if(u.experimentalSpecial){
