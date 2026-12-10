@@ -30,7 +30,7 @@ O teste estático `unit marker missing` expôs a ausência do identificador que 
 
 ## Roteiro focal
 
-1. Abra `?campaign=unified`, escolha Frosk e use o posicionamento sugerido. Em Chrome local, venceu a onda 1, passou ao nível 2, recebeu 30 moedas e retomou na onda 2 com saldo 150 após recarga. O fluxo também registrou vitória na onda 3 e permitiu comprar Ferrha na Loja.
+1. Abra `?campaign=unified`, escolha Frosk e use o posicionamento sugerido. Em Chrome local, venceu a onda 1, passou ao nível 2, recebeu 30 moedas e retomou na onda 2 com saldo 150 após recarga. A primeira tentativa venceu até a onda 3. Uma execução posterior chegou à onda 6 com Frosk, registrou o plano de seis inimigos e teto três, e terminou em derrota legítima. A Loja foi verificada durante o combate, com o aviso de aplicação na rodada seguinte. A entrada efetiva da compra em batalha ainda precisa de confirmação.
 2. Recrute, compre um equipamento e configure uma postura na preparação. Recarregue e compare elenco, nível, itens, postura, saldo e estatísticas. Confirme que compras em batalha só entram no próximo combate.
 3. Passe pelo chefe 5, vença a primeira invasão na onda 6 e confirme seis entradas, teto de três, prêmio único e onda 7 regular. A invasão de 50 deve continuar disponível no laboratório.
 4. Confira o Vínculo com Ímã e Ferrha em batalha, inclusive defesa no teto e três Domínios. Confirme o manifesto e compare ondas e acumulado da Voltra. Exporte a Ruptura para conferir seu bloco separado.

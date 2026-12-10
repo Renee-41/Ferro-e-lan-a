@@ -7012,7 +7012,7 @@ function startNextNormalWave(){
     // full heal happens naturally since buildTeams recreates units at max hp
     document.getElementById('banner').style.display='none';
     log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
-    logReinforcements(wavePicks, wave);
+    if(!invasionConfig) logReinforcements(wavePicks, wave);
     checkDuoBanter(teamP1, banterNextRoundPve, wave);
     battleActive = true;
     startBattleMusic();
