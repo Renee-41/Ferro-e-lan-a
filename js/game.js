@@ -735,6 +735,27 @@ function updateTemper(unit,dt){
   }
 }
 
+if(stacksEnabled) CHAMPION_CATALOG.nymara = {name:'Nymara',element:'agua',role:'Suporte · Purificadora',cost:90,hp:135,atk:8,range:2,speed:0.9,desc:'Experimental · Maré Serena purifica controles elegíveis de um aliado próximo e reduz pela metade novos atrasos de ação por quatro segundos.'};
+
+function useSereneTide(unit,dt,now){
+  if(unit.champId!=='nymara') return;
+  unit.tideCooldown = (unit.tideCooldown ?? 0)-dt;
+  if(unit.tideCooldown>0 || unit.negativeControls?.length) return;
+  const candidates = units.filter(ally=>ally.alive && ally.team===unit.team && hexDistance(unit,ally)<=3 &&
+    (ally.negativeControls?.length || ally.electroSlowUntil>now || ally.shockedUntil>now));
+  const danger = ally=>ally.hp/ally.maxhp;
+  candidates.sort((a,b)=>danger(a)-danger(b) || hexDistance(unit,a)-hexDistance(unit,b));
+  const target = candidates[0];
+  if(!target) return;
+  target.negativeControls = [];
+  target.electroSlowUntil = 0;
+  target.shockedUntil = 0;
+  target.controlResistanceRemaining = 4000;
+  unit.tideCooldown = 6000;
+  log(`Nymara usa Maré Serena em ${target.name}.`,'hl');
+  spawnCastEffect(target.rx,target.ry,'#83e2f0');
+}
+
 const ITEM_CATALOG = {
   luneta:{name:'Luneta de Longo Alcance', kind:'longa distância', cost:60, desc:'+1 de alcance e +15% de dano — só faz efeito em Stack Users de alcance 2+.', effect:{range:1, atkPct:0.15, appliesTo:'ranged'}},
   mira:{name:'Mira Telescópica', kind:'longa distância', cost:65, desc:'+20% de velocidade de ataque — só faz efeito em Stack Users de alcance 2+.', effect:{speedPct:0.20, appliesTo:'ranged'}},
@@ -4119,6 +4140,10 @@ function startPveRun(){
       Object.assign(plan[1],{experimentalSpecial:'perfuro'});
     }
     fillInvasion();
+    if(stackLab==='nymara' || stackLab==='combined'){
+      const ally = units.find(unit=>unit.team==='player' && unit.champId!=='nymara');
+      if(ally) applyCC(ally,1600,'gelo',units.find(unit=>unit.team==='enemy'),'freeze');
+    }
     if(invasionFixture==='win'){
       for(const unit of units.filter(unit=>unit.team==='player')){
         unit.hp = unit.maxhp = 5000;
@@ -6130,7 +6155,7 @@ function updateBattleLogic(dt){
       u.emberCooldown -= dt;
       if(u.emberCooldown <= 0) triggerEmberItem(u);
     }
-    if(stacksEnabled) updateTemper(u,dt);
+    if(stacksEnabled){ updateTemper(u,dt); useSereneTide(u,dt,now); }
     const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
     u.actionTimer -= actionDt;
     if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
