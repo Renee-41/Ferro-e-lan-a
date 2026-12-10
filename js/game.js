@@ -2831,6 +2831,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  ima:['ima','ferrha','voss'],
   vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
   kairo:['kairo','ferrha','voss'], combined:['vulkan','nymara','kairo']
 };
@@ -3843,6 +3844,7 @@ document.getElementById('confirm-position-btn').addEventListener('click', confir
 document.getElementById('reset-position-btn').addEventListener('click', applyDefaultPositions);
 
 function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc2){
+  magneticDomain = null;
   units = [];
   let id = 0;
   const src1 = ownedSrc1 || owned;
@@ -3856,6 +3858,7 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
     const statOverride = computeUnitStats(def, prog);
     const slot = teamP1Positions[cid] || playerSlots[i] || playerSlots[playerSlots.length-1];
     units.push(makeUnit(id++, 'player', cid, def, prog.level, slot.q, slot.r, statOverride, prog.stars, effectiveItemIds(prog)));
+    if(stacksEnabled && !mode2p && cid==='ima') units[units.length-1].special = null;
     units[units.length-1].stance = mode2p ? 'standard' : combatStance(prog.stance);
     units[units.length-1].stanceWait = 0;
   });
@@ -4274,6 +4277,7 @@ function applyTempEnemyStats(wavePicks){
       u.special = w.scaled.special || null;
       applyEnemySpecialPlan(u,w);
       u.borrowedChampPower = w.borrowedChampPower || null;
+      u.isDisciple = !!w.isDisciple;
       u.isWave60Boss = !!w.isWave60Boss;
       if(u.isWave60Boss){
         const now = performance.now();
@@ -4598,7 +4602,12 @@ function renderMatchSummary(){
 }
 
 /* ============ BATTLE LOGIC ============ */
-function occupiedMap(){ const m={}; units.filter(u=>u.alive).forEach(u=>m[hexKey(u)]=u.id); return m; }
+function occupiedMap(){
+  const occupied = {};
+  units.filter(u=>u.alive).forEach(u=>occupied[hexKey(u)]=u.id);
+  for(const unit of magneticDomain?.pair || []) occupied[hexKey(unit)] = unit.id;
+  return occupied;
+}
 
 function nearestEnemy(u){
   const enemies = units.filter(o=>o.alive && o.team!==u.team);
@@ -5195,6 +5204,7 @@ function spawnCastEffect(x,y,color){
 }
 
 function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
+  if((attacker.inMagneticDomain || target.inMagneticDomain) && !resolvingDomainHit) return;
   const now = performance.now();
   if(target.element==='vento' && !ignoreDefense && target.alive){
     const lowHp = target.hp/target.maxhp < 0.40;
@@ -5897,8 +5907,94 @@ function consumeNegativeControl(unit,dt){
   return dt;
 }
 
+let magneticDomain = null;
+let resolvingDomainHit = false;
+
+function domainPriority(enemy){
+  return enemy.taunt || enemy.special==='couraca' ? 0 : enemy.range>1 ? 2 : 1;
+}
+
+function beginMagneticDomain(dt){
+  const ima = units.find(unit=>unit.alive && unit.team==='player' && unit.champId==='ima' && unit.imaUsesLeft>0);
+  if(!ima) return;
+  ima.domainCooldown = (ima.domainCooldown ?? 3500)-dt;
+  if(ima.domainCooldown>0 || ima.negativeControls?.length) return;
+  const target = units.filter(unit=>unit.alive && unit.team==='enemy' && !unit.isBoss && !unit.isDisciple &&
+    !unit.isTentacle && !unit.isWave60Boss && !unit.borrowedChampPower && unit.element!=='corrupted' &&
+    !unit.comboActive && !unit.ghostUntil && hexDistance(ima,unit)<=5)
+    .sort((a,b)=>domainPriority(a)-domainPriority(b) || hexDistance(ima,a)-hexDistance(ima,b))[0];
+  if(!target) return;
+  const pair = [ima,target];
+  const stolen = {atk:target.atk*.3,speed:target.speed*.3,dmgReduction:(target.dmgReduction||0)*.3};
+  for(const [key,value] of Object.entries(stolen)){
+    ima[key] += value;
+    target[key] -= value;
+  }
+  for(const unit of pair) unit.inMagneticDomain = true;
+  units = units.filter(unit=>!pair.includes(unit));
+  ima.imaUsesLeft--;
+  ima.domainCooldown = 3000;
+  magneticDomain = {pair,stolen,remaining:5000,timers:pair.map(unit=>Math.max(0,unit.actionTimer))};
+  log(`Ímã isola ${target.name} no Domínio Ferromagnético.`,'hl');
+}
+
+function endMagneticDomain(){
+  const {pair:[ima,target],stolen} = magneticDomain;
+  const won = ima.alive && !target.alive;
+  for(const [key,value] of Object.entries(stolen)){
+    if(!won) ima[key] -= value;
+    target[key] += value;
+  }
+  if(won && Object.hasOwn(ENEMY_CYCLIC_SPECIALS,target.special)){
+    ima.special = target.special;
+    ima.hitCount = 0;
+  }
+  magneticDomain = null;
+  for(const unit of [ima,target]){
+    unit.inMagneticDomain = false;
+    if(unit.alive && (isBlockedTile(unit) || units.some(other=>other.alive && hexKey(other)===hexKey(unit)))){
+      const occupied = occupiedMap();
+      const slot = allHexes.filter(hex=>!isBlockedTile(hex) && occupied[hexKey(hex)]===undefined)
+        .sort((a,b)=>hexDistance(unit,a)-hexDistance(unit,b))[0];
+      if(slot){
+        Object.assign(unit,slot);
+        const point = hexToPixel(unit.q,unit.r);
+        unit.rx = unit.targetRx = point.x;
+        unit.ry = unit.targetRy = point.y;
+      }
+    }
+    units.push(unit);
+  }
+  log(won ? 'Ímã venceu o domínio e conserva os ganhos nesta onda.' : 'O Domínio Ferromagnético terminou.','hl');
+}
+
+function updateMagneticDomain(dt){
+  if(!magneticDomain){ beginMagneticDomain(dt); return; }
+  const domain = magneticDomain;
+  const elapsed = Math.min(dt,domain.remaining);
+  domain.remaining -= elapsed;
+  // Only the duelists can receive and deliver these basic strikes.
+  for(let index=0;index<2;index++){
+    const attacker = domain.pair[index], target = domain.pair[1-index];
+    domain.timers[index] -= consumeNegativeControl(attacker,elapsed);
+  }
+  while(domain.pair.every(unit=>unit.alive)){
+    const index = domain.timers[0]<=domain.timers[1] ? 0 : 1;
+    if(domain.timers[index]>0) break;
+    const attacker = domain.pair[index], target = domain.pair[1-index];
+    domain.timers[index] += 900/Math.max(.1,attacker.speed);
+    const arena = units;
+    units = domain.pair;
+    resolvingDomainHit = true;
+    try{ applyDamage(attacker,target,Math.round(attacker.atk),'◇'); }
+    finally{ resolvingDomainHit = false; units = arena; }
+  }
+  if(domain.remaining<=0 || domain.pair.some(unit=>!unit.alive)) endMagneticDomain();
+}
+
 function updateBattleLogic(dt){
   if(finisherActive) return; // pausa a física normal enquanto a cinemática do golpe final roda
+  if(stacksEnabled && mode==='pve') updateMagneticDomain(dt);
   const now = performance.now();
   units.forEach(u=>{
     if(!u.alive) return;
@@ -6208,7 +6304,7 @@ function updateBattleLogic(dt){
 let invasion = null;
 
 function fillInvasion(){
-  const active = units.filter(u=>u.alive);
+  const active = [...units,...(magneticDomain?.pair || [])].filter(u=>u.alive);
   const enemies = active.filter(u=>u.team==='enemy').length;
   const cap = invasion.cap ?? invasionQaCap;
   if(invasion.spawned && enemies > Math.min(4, cap - 1)) return;
@@ -6245,6 +6341,7 @@ function fillInvasion(){
 
 function checkVictory(){
   if(!battleActive) return;
+  if(magneticDomain) return;
   const playerAlive = units.some(u=>u.team==='player'&&u.alive);
   if(playerAlive && invasion) fillInvasion();
   const enemyAlive = units.some(u=>u.team==='enemy'&&u.alive);
@@ -6845,6 +6942,17 @@ function renderFrame(){
   }
 
   const now = performance.now();
+  if(magneticDomain){
+    const [ima,target] = magneticDomain.pair;
+    const wall = document.createElementNS('http://www.w3.org/2000/svg','line');
+    for(const [key,value] of Object.entries({x1:ima.rx,y1:ima.ry,x2:target.rx,y2:target.ry,stroke:'#aebac7','stroke-width':5,'stroke-dasharray':'6 4'})) wall.setAttribute(key,value);
+    svg.appendChild(wall);
+    for(const [unit,color] of [[ima,'#c7d0d9'],[target,'#df5258']]){
+      const trail = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      for(const [key,value] of Object.entries({cx:unit.rx,cy:unit.ry,r:12,fill:'none',stroke:color,'stroke-width':3})) trail.setAttribute(key,value);
+      svg.appendChild(trail);
+    }
+  }
   units.filter(u=>u.alive).forEach(u=>{
     if(now < u.invasionRevealAt){
       const silhouette = document.createElementNS('http://www.w3.org/2000/svg','path');
