@@ -369,6 +369,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     pressStartBtn.addEventListener('click', ()=>{
       if(!titleTriggered || introEnded) return;
       pressStartBtn.disabled = true;
+      introScreen.classList.add('intro-exiting');
       window.stopIntroMusic(1600);
       const rect = pressStartBtn.getBoundingClientRect();
       if(!reducedIntroMotion){
@@ -1544,7 +1545,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc0-opening';
+const EXPERIMENTAL_BUILD = 'adr-rc0-opening-violet';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
