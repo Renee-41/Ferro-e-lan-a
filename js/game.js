@@ -4558,6 +4558,9 @@ function buildMatchReport(result='defeat'){
       damageDealt: stats.damageDealt,
       damageTaken: stats.damageTaken,
       damageMitigated: stats.damageMitigated ?? null,
+      healingReceived: stats.healingReceived ?? 0,
+      selfHealing: stats.selfHealing ?? 0,
+      healingDone: stats.healingDone ?? 0,
       kills: stats.kills,
       deaths: stats.deaths || 0
     }));
