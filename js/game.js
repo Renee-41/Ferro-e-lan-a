@@ -2836,6 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  raio:['raio','ferrha','voss'],
   zeph:['zeph','ferrha','voss'],
   pyra:['pyra','ferrha','voss'],
   nyx:['nyx','ferrha','voss'],
@@ -4800,6 +4801,7 @@ function emberBaseDmg(u){
 }
 // ---- Raio: combo elétrico de 8 golpes (empurra, teleporta do lado do alvo, bate, repete) ----
 function triggerComboUltimate(unit, attacker){
+  if(unit.overloadRecovery>0) return;
   unit.comboActive = true;
   unit.comboHitsDone = 0;
   let target = (attacker && attacker.alive && attacker.team!==unit.team) ? attacker : null;
@@ -4855,7 +4857,7 @@ function updateComboState(){
         const it = ITEM_CATALOG[iid];
         return it && it.effect && (it.effect.atkFlat || it.effect.atkPct);
       });
-      dmg = Math.round(u.comboBaseDmg * 10 * missingBonus * (hasDmgItem ? 1.10 : 1));
+      dmg = Math.round(u.comboBaseDmg * (stacksEnabled && u.champId==='raio' && u.team==='player' ? 5 : 10) * missingBonus * (hasDmgItem ? 1.10 : 1));
     }
     applyDamage(source, target, dmg, isFinal ? '⚡FINAL' : '⚡', true);
     spawnCastEffect(target.rx, target.ry, '#f5e663');
@@ -4889,6 +4891,17 @@ function updateComboState(){
 }
 
 function finishRaioCombo(u, now){
+  if(stacksEnabled && u.champId==='raio' && u.team==='player'){
+    u.comboActive = false;
+    u.comboPhase = null;
+    u.overloadRecovery = 5000;
+    const before = u.hp;
+    u.hp = Math.min(u.maxhp,u.hp+Math.round(u.maxhp*.6));
+    recordStackEvent('raio-overload',{heal:u.hp-before,durationMs:5000});
+    log('Raio entra em Sobrecarga e fica vulnerável por 5 segundos.','hl');
+    spawnCastEffect(u.rx,u.ry,'#f5e663');
+    return;
+  }
   if(u.hp/u.maxhp <= 0.03){
     spawnFloatText(u.rx, u.ry-40, 'SOBRECARREGANDO', '#f5e663');
     const raioLowPhrase = randomPhrase('raio_low');
@@ -6383,6 +6396,7 @@ function updateBattleLogic(dt){
       if(u.interruptCooldown>0) u.interruptCooldown -= dt;
     }
     const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
+    if(u.overloadRecovery>0){ u.overloadRecovery = Math.max(0,u.overloadRecovery-dt); return; }
     u.actionTimer -= actionDt;
     if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
       doAction(u);
