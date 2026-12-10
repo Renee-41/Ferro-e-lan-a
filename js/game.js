@@ -1184,11 +1184,42 @@ function escapeLeaderboardText(value){
   })[char]);
 }
 
+let leaderboardSort = 'createdAt';
+let leaderboardRequest = 0;
+const leaderboardFixture = invasionQaParams.get('leaderboard')==='qa';
+
+function makeLeaderboardFixture(field){
+  const date = index=>({toDate:()=>new Date(Date.UTC(2026,11,index))});
+  const entries = [
+    {id:'legacy',playerName:'Histórico sem data',maxWave:99},
+    ...Array.from({length:31},(_,i)=>({id:'record-'+i,playerName:'Recorde '+i,maxWave:50,createdAt:date(1)})),
+    {id:'fresh',playerName:'Partida recente',maxWave:2,createdAt:date(2)}
+  ];
+  const docs = entries.filter(row=>row[field]!==undefined)
+    .sort((a,b)=>field==='maxWave' ? b.maxWave-a.maxWave : b.createdAt.toDate()-a.createdAt.toDate())
+    .slice(0,30).map(row=>({id:row.id,data:()=>row}));
+  return {empty:docs.length===0,docs};
+}
+
 async function renderLeaderboard(){
-  renderPendingRecordsControl();
+  const request = ++leaderboardRequest;
+  const field = leaderboardSort;
+  if(!leaderboardFixture) renderPendingRecordsControl();
   const listEl = document.getElementById('leaderboard-list');
   const statusEl = document.getElementById('leaderboard-status');
-  if(!window.__lb || !window.__lb.ready){
+  if(!document.getElementById('leaderboard-sort')){
+    const label = document.createElement('label');
+    label.textContent = 'Ordenar placar ';
+    const select = document.createElement('select');
+    select.id = 'leaderboard-sort';
+    select.add(new Option('Partidas recentes','createdAt'));
+    select.add(new Option('Maiores recordes','maxWave'));
+    select.value = field;
+    select.onchange = ()=>{ leaderboardSort = select.value; renderLeaderboard(); };
+    label.append(select);
+    statusEl.before(label);
+  }
+  if(!leaderboardFixture && !window.__lb?.ready){
     statusEl.textContent = 'Placar indisponível no momento (sem conexão com o banco de dados).';
     listEl.innerHTML = '';
     return;
@@ -1196,10 +1227,16 @@ async function renderLeaderboard(){
   statusEl.textContent = 'Carregando...';
   listEl.innerHTML = '';
   try{
-    const { db, collection, getDocs, query, orderBy, limit } = window.__lb;
-    const q = query(collection(db, 'leaderboard'), orderBy('maxWave', 'desc'), limit(30));
-    const snap = await getDocs(q);
-    statusEl.textContent = snap.empty ? 'Ninguém postou ainda — seja o primeiro!' : '';
+    let snap;
+    if(leaderboardFixture){
+      if(invasionQaParams.get('fail')===field) throw new Error('Falha simulada de consulta.');
+      snap = makeLeaderboardFixture(field);
+    } else {
+      const {db,collection,getDocs,query,orderBy,limit} = window.__lb;
+      snap = await getDocs(query(collection(db,'leaderboard'),orderBy(field,'desc'),limit(30)));
+    }
+    if(request!==leaderboardRequest) return;
+    statusEl.textContent = snap.empty ? 'Nenhum registro nesta visualização.' : leaderboardFixture ? 'Dados fictícios · QA' : '';
     const liked = getLikedEntries();
     listEl.innerHTML = snap.docs.map(d=>{
       const data = d.data();
@@ -1222,7 +1259,7 @@ async function renderLeaderboard(){
           <div class="subtitle" style="margin-bottom:8px;">Publicado em: ${formatLeaderboardDate(data.createdAt)}</div>
           ${(Array.isArray(data.badges) && data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${escapeLeaderboardText(data.badges.join(' '))}</div>` : ''}
           <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:10px;">${teamHtml}</div>
-          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}" ${alreadyLiked?'disabled':''}>
+          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}"  ${alreadyLiked || leaderboardFixture?'disabled':''}>
             ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${escapeLeaderboardText(data.likes||0)}</span>
           </button>
         </div>
@@ -1232,9 +1269,16 @@ async function renderLeaderboard(){
       btn.addEventListener('click', ()=> likeEntry(btn.dataset.entryId, btn));
     });
   }catch(e){
+    if(request!==leaderboardRequest) return;
     statusEl.textContent = 'Não deu pra carregar o placar agora — tenta de novo daqui a pouco.';
     console.error(e);
   }
+}
+
+if(leaderboardFixture){
+  const nav = document.querySelector('[data-screen=leaderboard]');
+  nav.hidden=false;
+  nav.style.display='';
 }
 
 function renderProfile(){
