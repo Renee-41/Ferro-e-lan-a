@@ -1560,7 +1560,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa3c-qa12';
+const EXPERIMENTAL_BUILD = 'adr-etapa4a-qa13';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -2074,6 +2074,8 @@ function getMaxOwnedChamps(){ return MAX_OWNED_CHAMPS_BASE + teamExpansionTier; 
 const SPECIAL_PASSIVE_CHAMPS = ['ferrha','kael','terrus','gelida','raio','ima','shecry'];
 
 function renderShop(){
+  const notice = document.getElementById('shop-battle-purchase-note');
+  if(notice) notice.hidden = !battleActive;
   const el = document.getElementById('shop-cards');
   el.innerHTML = '';
   if(mode==='pve' && wave>=TEAM_EXPANSION_UNLOCK_WAVE && teamExpansionTier<TEAM_EXPANSION_COSTS.length){
@@ -2215,6 +2217,8 @@ const ITEM_CLASS_TAGS = {
 let currentItemFilter = 'todos';
 
 function renderItems(){
+  const notice = document.getElementById('items-battle-purchase-note');
+  if(notice) notice.hidden = !battleActive;
   const el = document.getElementById('item-cards');
   el.innerHTML = '';
   const sortedItemEntries = Object.entries(ITEM_CATALOG).filter(([id])=>{
