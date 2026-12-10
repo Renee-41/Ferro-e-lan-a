@@ -1558,7 +1558,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa3b-qa1';
+const EXPERIMENTAL_BUILD = 'adr-etapa3c-qa12';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -4197,6 +4197,7 @@ function startPveRun(){
       Object.assign(plan[1],{experimentalSpecial:'perfuro'});
     }
     fillInvasion();
+    configureCharacterLab();
     if(stackLab==='nymara' || stackLab==='combined'){
       const ally = units.find(unit=>unit.team==='player' && unit.champId!=='nymara');
       if(ally) applyCC(ally,1600,'gelo',units.find(unit=>unit.team==='enemy'),'freeze');
@@ -6475,6 +6476,69 @@ function updateBattleLogic(dt){
 
 // Scenario is opt-in and limited to the first PvE wave.
 let invasion = null;
+
+// Laboratory presets affect only the opening invasion.
+function configureCharacterLab(){
+  if(!Object.hasOwn(STACK_LAB_TEAMS,stackLab)) return;
+  const heroId = stackLab==='imaSolo' ? 'ima' : stackLab;
+  const hero = units.find(unit=>unit.team==='player' && unit.champId===heroId);
+  if(!hero) return;
+  const enemies = units.filter(unit=>unit.team==='enemy');
+  const preset = {
+    nyx:['burst',2,3], pyra:['combustion',2,3], raio:['overload',1,2],
+    ima:['expire',2,3], kairo:['freeze',3,4], voltra:['magnet',4,5,6]
+  }[heroId];
+  if(heroId==='ima' && invasionFixture==='duel-defeat'){
+    hero.hp = 1;
+  } else if(!preset || invasionFixture!==preset[0]) return;
+  const distances = preset.slice(1);
+  for(const [index, distance] of distances.entries()){
+    const enemy = enemies[index];
+    if(!enemy) break;
+    const occupied = occupiedMap();
+    const slot = allHexes.find(hex=>hexDistance(hero,hex)===distance &&
+      !isBlockedTile(hex) && !hazardHexes.has(hexKey(hex)) && occupied[hexKey(hex)]===undefined &&
+      (heroId!=='pyra' || index!==1 || hexDistance(enemies[0],hex)===1));
+    if(!slot) continue;
+    Object.assign(enemy,slot);
+    const point = hexToPixel(enemy.q,enemy.r);
+    enemy.rx = enemy.targetRx = point.x;
+    enemy.ry = enemy.targetRy = point.y;
+  }
+  const target = enemies[0];
+  if(!target) return;
+  if(heroId==='nyx' || heroId==='pyra'){
+    for(const unit of units) unit.actionTimer = 4000;
+    hero.actionTimer = 1000;
+    hero.hitCount = 2;
+    target.hp = target.maxhp = 150;
+    if(heroId==='nyx'){
+      hero.atk = 20;
+      hero.predatoryBonus = true;
+    } else if(enemies[1]){
+      enemies[1].hp = enemies[1].maxhp = 150;
+      applyCombustion(hero,enemies[1],'fixture');
+    }
+  }
+  if(heroId==='ima'){
+    hero.domainCooldown = 100;
+    hero.actionTimer = 1400;
+    target.actionTimer = 2200;
+    if(invasionFixture==='expire') target.hp = target.maxhp = 1500;
+    else { target.atk = 40; target.actionTimer = 150; }
+  }
+  if(heroId==='kairo'){
+    target.hitCount = SPECIAL_CHARGE_THRESHOLD.congelamento-1;
+    target.actionTimer = 300;
+    target.range = Math.max(target.range,3);
+    target.cantMove = true;
+  }
+  if(heroId==='raio'){
+    target.hp = target.maxhp = 1500;
+    hero.hp = Math.ceil(hero.maxhp*.8);
+    triggerComboUltimate(hero,target);
+  }
+}
 
 function fillInvasion(){
   const active = [...units,...(magneticDomain?.pair || [])].filter(u=>u.alive);
