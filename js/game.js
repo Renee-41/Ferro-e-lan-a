@@ -6488,9 +6488,9 @@ function configureCharacterLab(){
     nyx:['burst',2,3], pyra:['combustion',2,3], raio:['overload',1,2],
     ima:['expire',2,3], kairo:['freeze',3,4], voltra:['magnet',4,5,6]
   }[heroId];
-  if(heroId==='ima' && invasionFixture==='duel-defeat'){
-    hero.hp = 1;
-  } else if(!preset || invasionFixture!==preset[0]) return;
+  const duelDefeat = heroId==='ima' && invasionFixture==='duel-defeat';
+  if(!duelDefeat && (!preset || invasionFixture!==preset[0])) return;
+  if(duelDefeat) hero.hp = 1;
   const distances = preset.slice(1);
   for(const [index, distance] of distances.entries()){
     const enemy = enemies[index];
