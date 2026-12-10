@@ -6,12 +6,15 @@ const combustionSplash = stacksEnabled && invasionQaParams.get('combustion')==='
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1' || !!stackLab;
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
 const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
+const transitionQa = unifiedCampaign && !invasionQaEnabled && invasionQaParams.get('transitionQA')==='1';
+let failNextWaveAssembly = transitionQa && invasionQaParams.get('failAssembly')==='1';
 const ruptureEnabled = !invasionQaEnabled && (unifiedCampaign || invasionQaParams.get('rupture')==='1');
 const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = unifiedCampaign || invasionQaParams.get('specials')==='1';
 function experimentalStorageKey(key){
   if(unifiedCampaign) key += 'UnifiedCampaignQA';
+  if(transitionQa) key += 'WaveTransitionQA';
   if(combustionSplash) key += 'CombustionSplashQA';
   if(invasionQaEnabled) return key+'InvasionQA';
   if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
@@ -1560,7 +1563,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-etapa4a-qa13';
+const EXPERIMENTAL_BUILD = 'adr-etapa4a1-qa14';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -6984,41 +6987,91 @@ function finishPrepContinue(){
   startNextNormalWave();
 }
 
+function validateInvasionPlan(config,picks){
+  const {total,cap} = config;
+  if(!Number.isInteger(total) || !Number.isInteger(cap) || cap<1 || cap>total ||
+    !Array.isArray(picks) || picks.length!==total){
+    throw new Error('Quantidade ou limite inválido no plano da invasão.');
+  }
+  for(const pick of picks){
+    if(!pick || !Object.hasOwn(ENEMY_CATALOG,pick.key) || pick.isBoss || pick.isDisciple ||
+      !Number.isFinite(pick.scaled?.hp) || pick.scaled.hp<=0 ||
+      !Number.isFinite(pick.scaled?.atk) || pick.scaled.atk<0){
+      throw new Error('Inimigo inválido no plano da invasão.');
+    }
+  }
+}
+
+let waveAssemblyPending = false;
+
 function startNextNormalWave(){
-  if(battleActive || (ruptureEnabled && !safePrep)) return;
-  clearGameSnapshot();
+  if(waveAssemblyPending || battleActive || (ruptureEnabled && !safePrep)) return;
+  waveAssemblyPending = true;
+  saveGameSnapshot();
   setMenuLocked(true);
   const fade = document.getElementById('wave-transition-fade');
   fade.style.opacity = '1';
   setTimeout(()=>{
-    document.getElementById('quit-battle-btn').style.display = 'none';
-    document.getElementById('view-summary-btn').style.display = 'none';
-    document.getElementById('suggestion-popup').classList.remove('show');
-    bossCountedThisWave = false;
-    interactionFiredThisRound = false;
-    const invasionConfig = campaignInvasion(wave);
-    const wavePicks = randomEnemyWave(wave,invasionConfig);
-    startNewWaveLog(wave);
-    if(invasionConfig){
-      buildTeams(teamP1, [], false);
-      invasion = {...invasionConfig,campaign:true,spawned:0,plan:wavePicks};
-      fillInvasion();
-      log(`Invasão: ${invasion.total} inimigos · até ${invasion.cap} simultâneos.`, 'sys');
-    } else {
-      buildTeams(teamP1, wavePicks.map(w=>w.key), false);
-      applyTempEnemyStats(wavePicks);
+    try{
+      document.getElementById('quit-battle-btn').style.display = 'none';
+      document.getElementById('view-summary-btn').style.display = 'none';
+      document.getElementById('suggestion-popup').classList.remove('show');
+      bossCountedThisWave = false;
+      interactionFiredThisRound = false;
+      const invasionConfig = campaignInvasion(wave);
+      const wavePicks = randomEnemyWave(wave,invasionConfig);
+      if(invasionConfig) validateInvasionPlan(invasionConfig,wavePicks);
+      startNewWaveLog(wave);
+      if(invasionConfig){
+        buildTeams(teamP1, [], false);
+        invasion = {...invasionConfig,campaign:true,spawned:0,plan:wavePicks};
+        fillInvasion();
+        if(invasion.spawned!==invasion.cap) throw new Error('A arena não comporta o lote inicial da invasão.');
+        log(`Invasão: ${invasion.total} inimigos · até ${invasion.cap} simultâneos.`, 'sys');
+      } else {
+        buildTeams(teamP1, wavePicks.map(w=>w.key), false);
+        applyTempEnemyStats(wavePicks);
+      }
+      spawnCorruptedCreatures(wave);
+      // full heal happens naturally since buildTeams recreates units at max hp
+      document.getElementById('banner').style.display='none';
+      log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
+      if(!invasionConfig) logReinforcements(wavePicks, wave);
+      checkDuoBanter(teamP1, banterNextRoundPve, wave);
+      if(failNextWaveAssembly && invasionConfig){
+        failNextWaveAssembly = false;
+        throw new Error('Falha controlada de montagem para QA.');
+      }
+      showScreen('battle');
+      startBattleLoopIfNeeded();
+      // No game tick can run until this task completes. Consume the checkpoint
+      // immediately before marking the battle active.
+      if(!invasionQaEnabled && safePrep){
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(PREP_SAVE_KEY);
+      }
+      safePrep = false;
+      battleActive = true;
+    }catch(error){
+      console.error('Falha ao montar a onda',wave,error);
+      // Keep the last stored preparation. Do not overwrite it with partial state.
+      safePrep = false;
+      invasion = null;
+      units = [];
+      inMatch = false;
+      stopBattleMusic();
+      setMenuLocked(false);
+      setNavLocked(false);
+      refreshContinueCard();
+      showScreen('menu');
+      showAppToast('A onda não iniciou. Use Continuar partida para retomar a preparação.',8000);
+      return;
+    }finally{
+      waveAssemblyPending = false;
+      fade.style.opacity = '0';
     }
-    spawnCorruptedCreatures(wave);
-    // full heal happens naturally since buildTeams recreates units at max hp
-    document.getElementById('banner').style.display='none';
-    log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
-    if(!invasionConfig) logReinforcements(wavePicks, wave);
-    checkDuoBanter(teamP1, banterNextRoundPve, wave);
-    battleActive = true;
+    refreshContinueCard();
     startBattleMusic();
-    showScreen('battle');
-    startBattleLoopIfNeeded();
-    setTimeout(()=>{ fade.style.opacity = '0'; }, 60);
   }, 380);
 }
 
