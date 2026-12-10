@@ -3895,6 +3895,7 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
     units[units.length-1].stanceWait = 0;
   });
   applySecretPassives(units.filter(u=>u.team==='player'));
+  if(stacksEnabled && !mode2p) applyFerromagneticBond(units);
 
   if(mode2p){
     playerIds2OrEnemies.forEach((cid,i)=>{
@@ -3911,6 +3912,22 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
       units.push(makeUnit(id++, 'enemy', cid, def, 1, enemySlots[i].q, enemySlots[i].r));
     });
   }
+}
+
+function applyFerromagneticBond(side){
+  const ima = side.find(unit=>unit.champId==='ima');
+  const ferrha = side.find(unit=>unit.champId==='ferrha');
+  if(!ima || !ferrha || ima.__polishFerrhaBond) return;
+  // The legacy tick uses these same flags, so it cannot apply the bonus twice.
+  ima.__polishFerrhaBond = true;
+  ferrha.__polishImaBond = true;
+  const previousMax = ima.maxhp;
+  ima.maxhp = Math.round(previousMax*1.15);
+  ima.hp += ima.maxhp-previousMax;
+  ima.atk = Math.round(ima.atk*1.25);
+  ima.speed = Math.round(ima.speed*1.18*100)/100;
+  ferrha.dmgReduction = Math.min(.80,(ferrha.dmgReduction||0)+.08);
+  log('Vínculo Ferromagnético: atributos ativos · três Domínios por onda.', 'hl');
 }
 
 // Passivas secretas entre duplas específicas — como as unidades são recriadas do zero a cada
