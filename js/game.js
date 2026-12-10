@@ -357,17 +357,16 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     introScreen.appendChild(skipIntroBtn);
     skipIntroBtn.disabled = false;
     skipIntroBtn.style.visibility = '';
-    if(reducedIntroMotion){
-      revealExpansion(true);
-      return;
-    }
+    if(reducedIntroMotion) introScreen.classList.add('intro-reduced-motion');
     impactTimer = setTimeout(()=>{
       introScreen.classList.add('rupture-impact');
       syncIntroVolume();
       glowWrap?.classList.add('show');
-      introBattleActive = true;
-      triggerBeam();
-      spawnEmberBurst(window.innerWidth*.55, window.innerHeight*.48, 12);
+      if(!reducedIntroMotion){
+        introBattleActive = true;
+        triggerBeam();
+        spawnEmberBurst(window.innerWidth*.55, window.innerHeight*.48, 12);
+      }
     }, IMPACT_DELAY);
     revealTimer = setTimeout(revealExpansion, REVEAL_DELAY);
   }
@@ -382,8 +381,8 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
       if(!reducedIntroMotion){
         triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
         spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
+        pressStartBtn.classList.add('impact-flash');
       }
-      pressStartBtn.classList.add('impact-flash');
       pressStartBtn.classList.remove('show');
       if(overallFade) overallFade.classList.add('show');
       setTimeout(()=>{
@@ -1560,7 +1559,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2';
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-fix02';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;

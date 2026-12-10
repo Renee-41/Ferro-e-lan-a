@@ -588,8 +588,19 @@
   #intro-screen.reveal-instant #intro-crack,
   #intro-screen.reveal-instant #intro-subtitle,
   #intro-screen.reveal-instant #intro-press-start-btn{ animation:none; transition:none; }
+  #intro-screen.intro-reduced-motion,
+  #intro-screen.intro-reduced-motion #intro-glow-wrap,
+  #intro-screen.intro-reduced-motion #intro-glow,
+  #intro-screen.intro-reduced-motion .intro-spark,
+  #intro-screen.intro-reduced-motion #intro-impact,
+  #intro-screen.intro-reduced-motion #intro-subtitle,
+  #intro-screen.intro-reduced-motion #intro-press-start-btn{
+    animation:none; transition:none;
+  }
+  #intro-screen.intro-reduced-motion.rupture-impact #intro-crack{
+    opacity:1; clip-path:inset(0); animation:none;
+  }
   @media (prefers-reduced-motion:reduce){
-    #intro-screen #intro-glow, #intro-screen .intro-spark{ animation:none; }
     #intro-overall-fade{ transition:none; }
   }
   #intro-sparks-container{ position:absolute; inset:0; overflow:hidden; }
