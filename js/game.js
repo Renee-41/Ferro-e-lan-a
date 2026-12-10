@@ -2836,6 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  nyx:['nyx','ferrha','voss'],
   ima:['ima','ferrha','voss'], imaSolo:['ima'],
   vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
   kairo:['kairo','ferrha','voss'], combined:['vulkan','nymara','kairo']
@@ -5537,6 +5538,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
           spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
         }
         ensureMatchStats(attacker.champId).kills++;
+        if(stacksEnabled && attacker.champId==='nyx' && attacker.alive) triggerPredatoryInstinct(attacker);
         if(hasItem(attacker,'fragmento_corrompido') && Math.random()<0.25 && attacker.alive && attacker.hp<attacker.maxhp){
           const healAmt = Math.round(attacker.maxhp*0.15);
           attacker.hp = Math.min(attacker.maxhp, attacker.hp+healAmt);
@@ -5720,6 +5722,20 @@ function chooseStanceTarget(u, original){
     (!u.cantMove && findPathStep(u,enemy,u.range,occupied))) || original;
 }
 
+function triggerPredatoryInstinct(nyx){
+  if(nyx.predatoryCooldown>0 || nyx.negativeControls?.length) return;
+  const candidates = units.filter(enemy=>enemy.alive && enemy.team!==nyx.team && hexDistance(nyx,enemy)<=4)
+    .sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp || hexDistance(nyx,a)-hexDistance(nyx,b));
+  for(const enemy of candidates){
+    if(hexDistance(nyx,enemy)<=nyx.range || !tryMoveToward(nyx,enemy)) continue;
+    nyx.predatoryBonus = true;
+    nyx.predatoryCooldown = 1800;
+    log('Nyx avança com Instinto Predatório.','hl');
+    recordStackEvent('nyx-advance',{target:enemy.id});
+    break;
+  }
+}
+
 function doAction(u){
   // pilares da Jedegar viram alvo de verdade — se tiver um por perto, tem uma chance boa
   // de atacar ele em vez do inimigo normal, senão eles nunca eram destruídos na prática.
@@ -5765,6 +5781,7 @@ function doAction(u){
       dmg = Math.round(dmg*(1 + missingFrac*1.2));
     }
 
+    if(u.predatoryBonus){ dmg = Math.round(dmg*1.35); u.predatoryBonus = false; }
     if(tryKairoInterrupt(u)){ applyDamage(u,target,dmg); return; }
 
     if(u.special==='lanca'){
@@ -6288,6 +6305,7 @@ function updateBattleLogic(dt){
     if(stacksEnabled){
       updateTemper(u,dt);
       useSereneTide(u,dt,now);
+      if(u.predatoryCooldown>0) u.predatoryCooldown -= dt;
       if(u.interruptCooldown>0) u.interruptCooldown -= dt;
     }
     const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
