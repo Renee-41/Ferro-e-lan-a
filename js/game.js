@@ -713,6 +713,7 @@ function updateTemper(unit,dt){
     unit.temper.remaining -= dt;
     if(unit.temper.remaining<=0){
       for(const [key,bonus] of Object.entries(unit.temper.bonuses)) unit[key] -= bonus;
+      recordStackEvent('vulkan-expire',{target:unit.id});
       unit.temper = null;
     }
   }
@@ -733,6 +734,7 @@ function updateTemper(unit,dt){
     for(const [key,bonus] of Object.entries(bonuses)) ally[key] += bonus;
     ally.temper = {remaining:6000,bonuses};
     ally.wasTempered = true;
+    recordStackEvent('vulkan-temper',{target:ally.id,bonuses,durationMs:6000});
     unit.temperCooldown = 6000;
     log(`Vulkan usa Têmpera em ${ally.name}.`,'hl');
     spawnCastEffect(ally.rx,ally.ry,'#efa962');
@@ -752,6 +754,10 @@ function useSereneTide(unit,dt,now){
   candidates.sort((a,b)=>danger(a)-danger(b) || hexDistance(unit,a)-hexDistance(unit,b));
   const target = candidates[0];
   if(!target) return;
+  const removed = (target.negativeControls || []).map(({kind,remaining,source,element})=>({kind,remainingMs:remaining,source,element}));
+  if(target.electroSlowUntil>now) removed.push({kind:'slow',remainingMs:target.electroSlowUntil-now,source:target.slowSource});
+  if(target.shockedUntil>now) removed.push({kind:'shock',remainingMs:target.shockedUntil-now});
+  recordStackEvent('nymara-tide',{target:target.id,removed,resistance:.5,durationMs:4000});
   target.negativeControls = [];
   target.electroSlowUntil = 0;
   target.shockedUntil = 0;
@@ -774,6 +780,7 @@ function tryKairoInterrupt(caster){
   if(!kairo) return false;
   caster.hitCount++;
   kairo.interruptCooldown = 6500;
+  recordStackEvent('kairo-interrupt',{caster:caster.id,skill:caster.special,chargeConsumed:threshold,cooldownMs:6500});
   log(`Kairo interrompe ${ENEMY_CYCLIC_SPECIALS[caster.special].name} de ${caster.name}.`,'hl');
   spawnCastEffect(caster.rx,caster.ry,'#f4dd77');
   return true;
@@ -4167,6 +4174,12 @@ function startPveRun(){
     }
 
     buildTeams(teamP1, [], false);
+    if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain'){
+      const ima = units.find(unit=>unit.champId==='ima');
+      ima.atk = 100;
+      ima.actionTimer = 60000;
+      for(const ally of units.filter(unit=>unit!==ima)) ally.actionTimer = 60000;
+    }
     if(STACK_LAB_TEAMS[stackLab]){
       Object.assign(plan[0],{experimentalSpecial:'congelamento'});
       Object.assign(plan[1],{experimentalSpecial:'perfuro'});
@@ -5232,7 +5245,7 @@ function updateCombustion(unit,dt){
   const burn = unit.combustion;
   if(!burn) return;
   burn.remaining -= dt;
-  while(unit.alive && burn.nextTick>0 && burn.nextTick > burn.remaining){
+  while(unit.alive && burn.nextTick>=0 && burn.nextTick>=burn.remaining){
     burn.nextTick -= 1000;
     const before = unit.hp;
     applyDamage(burn.source,unit,burn.damage,'COMBUSTÃO');
@@ -5961,7 +5974,7 @@ function doAction(u){
 
     if(stacksEnabled && u.champId==='pyra' && u.team==='player'){
       const source = {id:u.id,champId:u.champId,name:u.name,team:u.team,element:u.element,alive:false};
-      target.combustion = {source,remaining:3000,nextTick:2001,damage:Math.max(1,Math.round(u.atk*.18)),blast:Math.max(1,Math.round(u.atk*.45))};
+      target.combustion = {source,remaining:3000,nextTick:2000,damage:Math.max(1,Math.round(u.atk*.18)),blast:Math.max(1,Math.round(u.atk*.45))};
     }
     if(u.champId==='voltra'){
       applyDamage(u,target,dmg);
@@ -6048,7 +6061,7 @@ function beginMagneticDomain(dt){
   units = units.filter(unit=>!pair.includes(unit));
   ima.domainUsesLeft--;
   ima.domainCooldown = 3000;
-  magneticDomain = {pair,stolen,remaining:5000,timers:pair.map(unit=>Math.max(0,unit.actionTimer))};
+  magneticDomain = {pair,stolen,remaining:5000,timers:pair.map((unit,index)=>invasionFixture==='domain' && index===0 ? 0 : Math.max(0,unit.actionTimer))};
   log(`Ímã isola ${target.name} no Domínio Ferromagnético · ${ima.domainUsesLeft} usos restantes.`,'hl');
   recordStackEvent('domain-start',{target:target.id,category:['tanque','lutador','atirador'][domainPriority(target)],stolen,remainingUses:ima.domainUsesLeft});
 }
@@ -6056,6 +6069,7 @@ function beginMagneticDomain(dt){
 function endMagneticDomain(){
   const {pair:[ima,target],stolen,timers,remaining} = magneticDomain;
   ima.actionTimer = Math.max(0,timers[0]);
+  if(invasionFixture==='domain') ima.actionTimer = 60000;
   target.actionTimer = Math.max(0,timers[1]);
   const won = ima.alive && !target.alive;
   for(const [key,value] of Object.entries(stolen)){
@@ -6107,15 +6121,18 @@ function updateMagneticDomain(dt){
     try{ applyDamage(attacker,target,Math.round(attacker.atk),'◇'); }
     finally{ resolvingDomainHit = false; units = arena; }
   }
-  if(domain.remaining<=0 || domain.pair.some(unit=>!unit.alive)) endMagneticDomain();
+  if(domain.remaining<=0 || domain.pair.some(unit=>!unit.alive)){
+    endMagneticDomain();
+    return domain.pair;
+  }
 }
 
 function updateBattleLogic(dt){
   if(finisherActive) return; // pausa a física normal enquanto a cinemática do golpe final roda
-  if(stacksEnabled && mode==='pve') updateMagneticDomain(dt);
+  const returned = stacksEnabled && mode==='pve' ? updateMagneticDomain(dt) : null;
   const now = performance.now();
   units.forEach(u=>{
-    if(!u.alive) return;
+    if(!u.alive || returned?.includes(u)) return;
 
     if(stacksEnabled){ updateCombustion(u,dt); if(!u.alive) return; }
 
@@ -6450,7 +6467,22 @@ function fillInvasion(){
     enemy.atk = 1;
     enemy.special = null;
     applyEnemySpecialPlan(enemy,pick);
-    if(stackLab && invasion.spawned<2 && !invasion.rupture){
+    if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain' && !invasion.rupture){
+      enemy.hp = enemy.maxhp = 5;
+      enemy.atk = 0;
+      enemy.actionTimer = 60000;
+      const ima = units.find(unit=>unit.champId==='ima') || magneticDomain?.pair[0];
+      if(ima && invasion.spawned<4){
+        const near = allHexes.find(hex=>hexDistance(hex,ima)<=4 && !isBlockedTile(hex) &&
+          !hazardHexes.has(hexKey(hex)) && !occupied.has(hexKey(hex)));
+        if(near){
+          Object.assign(enemy,near);
+          const p = hexToPixel(near.q,near.r);
+          enemy.rx = enemy.targetRx = p.x;
+          enemy.ry = enemy.targetRy = p.y;
+        }
+      }
+    } else if(stackLab && invasion.spawned<2 && !invasion.rupture){
       enemy.hitCount = SPECIAL_CHARGE_THRESHOLD[enemy.special]-1;
       enemy.hp = enemy.maxhp = 75;
     }
@@ -6460,7 +6492,7 @@ function fillInvasion(){
     }
     enemy.invasionRevealAt = performance.now() + 360;
     units.push(enemy);
-    occupied.add(hexKey(slot));
+    occupied.add(hexKey(enemy));
     invasion.spawned++;
   }
 }
