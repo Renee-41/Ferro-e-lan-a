@@ -22,11 +22,16 @@ paths = subprocess.check_output(
 ).decode().strip("\0").split("\0")
 hashes = {}
 for name in sorted(paths):
+    if name == "js/firebase.js":
+        continue
     data = subprocess.check_output(["git", "show", f"HEAD:{name}"], cwd=root)
     file = args.destination / name
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_bytes(data)
     hashes[name] = hashlib.sha256(data).hexdigest()
+
+# The preview can be rebuilt over a previous candidate.
+(args.destination / "js/firebase.js").unlink(missing_ok=True)
 
 def read(name):
     return (args.destination / name).read_text(encoding="utf-8")
@@ -51,7 +56,7 @@ manifest = {
     },
     "transformations": [
         "Copy tracked index.html, version.json, css, js and assets from HEAD without altering bytes.",
-        "Exclude preview-v1 from publication.",
+        "Exclude preview-v1 and the official Firebase connector from publication.",
         "Generate this manifest. Hosting configuration belongs to the preview repository.",
     ],
     "sha256": hashes,
