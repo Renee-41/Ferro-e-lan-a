@@ -20,7 +20,8 @@ function experimentalStorageKey(key){
   if(combustionSplash) key += 'CombustionSplashQA';
   if(invasionQaEnabled) return key+'InvasionQA';
   if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
-  else if(enemySpecialsEnabled) key += 'EnemySpecialsQA';
+  if(ruptureQaCase) key += '-Relics-'+ruptureQaCase;
+  else if(!ruptureEnabled && enemySpecialsEnabled) key += 'EnemySpecialsQA';
   return stacksEnabled ? key+'StacksQA' : key;
 }
 const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
@@ -959,6 +960,8 @@ function showScreen(id){
   const navScreen = id === 'items' ? 'shop' : id;
   const navBtn = document.querySelector(`.nav-btn[data-screen="${navScreen}"]`);
   if(navBtn) navBtn.classList.add('active');
+  const status = document.getElementById('rupture-blessing');
+  if(status) status.hidden = !inMatch || !hasBlessing(SOVEREIGNTY);
 }
 function setMenuLocked(locked){
   const btn = document.querySelector('.nav-btn[data-screen="menu"]');
@@ -1091,6 +1094,9 @@ function elementSfx(element){
 /* ============ CONQUISTAS ============ */
 const ACH_KEY = experimentalStorageKey('ferroLancaExperimentalAchievements_v1');
 const ACHIEVEMENTS = {
+  rupture_discovered:{name:'O Chamado do Abismo',icon:'◇',desc:'Nem todas as portas deveriam ser abertas.',ruptureEvent:true},
+  rupture_victory:{name:'Além da Rachadura',icon:'✧',desc:'Aquilo que deveria destruí-lo agora serve à sua vontade.',ruptureEvent:true},
+  rupture_defeat:{name:'Consumido pela Corrupção',icon:'◆',desc:'Você retornou. Mas algo retornou com você.',ruptureEvent:true},
   wave10: {icon:'⚔️', name:'Sobrevivente', desc:'Alcance a onda 10'},
   wave20: {icon:'🛡️', name:'Veterano', desc:'Alcance a onda 20'},
   wave30: {icon:'👑', name:'Lenda da Rachadura', desc:'Alcance a onda 30'},
@@ -1445,7 +1451,7 @@ function renderAchievementsList(){
 }
 
 function unlockAchievement(id){
-  if(mode==='pve' && wave < 7) return; // conquistas só liberam a partir da onda 7 — muito fácil pegar 2 de uma vez na primeira rodada
+  if(mode==='pve' && wave < 7 && !ACHIEVEMENTS[id]?.ruptureEvent) return; // conquistas só liberam a partir da onda 7 — muito fácil pegar 2 de uma vez na primeira rodada
   matchAchievements.add(id); // conta pra essa partida mesmo que já fosse vitalícia
   if(unlockedAchievements.has(id)) return;
   unlockedAchievements.add(id);
@@ -1545,7 +1551,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc0-opening-violet';
+const EXPERIMENTAL_BUILD = 'adr-rc1-ruptura';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -1929,7 +1935,12 @@ function grantCatchUpJoin(champId){
 /* ============ BÊNÇÃOS ============ */
 // A cada 2 chefes derrotados (chefe duplo conta como 1), o jogador escolhe 1 de 3 bênçãos —
 // cada uma tem um lado bom e um lado ruim, sem exceção.
+const SOVEREIGNTY = 'soberania_rachadura';
+const RUPTURE_CURSE = 'rachadura_consumiu_voce';
+const RUPTURE_CURSE_MULTIPLIERS = Object.freeze({hp:2.5,attack:2,attackSpeed:1.5});
+const CORRUPTION_TICK = Symbol('absoluteCorruption');
 const BLESSINGS = {
+  [SOVEREIGNTY]:{name:'Soberania da Rachadura',icon:'✧',pro:'A corrupção já não é sua inimiga. Ela se curva diante de você.',con:'',hidden:true},
   furia_coletiva: {name:'Fúria Coletiva', icon:'⚔️', pro:'+15% de dano em todo o time', con:'-10% de vida máxima em todo o time'},
   passo_leve: {name:'Passo Leve', icon:'💨', pro:'+20% de velocidade de movimento e ataque em todo o time', con:'-15% de redução de dano em todo o time'},
   forja_barata: {name:'Bênção do Ferreiro', icon:'🔨', pro:'Itens combináveis custam 30% menos moedas pra montar', con:'+10% de dano recebido em todo o time'},
@@ -1938,6 +1949,18 @@ const BLESSINGS = {
   folego_extra: {name:'Fôlego Extra', icon:'❤️', pro:'+18% de vida máxima em todo o time', con:'-10% de velocidade de ataque em todo o time'},
 };
 let activeBlessings = []; // ids das bênçãos escolhidas nessa partida
+function showActiveRuptureBlessing(){
+  const blessing = BLESSINGS[SOVEREIGNTY];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rupture-outcome';
+  dialog.innerHTML = `<h2>Bênção ativa</h2><div class="champ-card"><div class="champ-name">${blessing.icon} ${blessing.name}</div>
+    <p>${blessing.pro}</p><p>Corrupção Absoluta · 5% do HP máximo por segundo; 2% em chefes.</p></div>
+    <form method="dialog"><button class="ghost-btn">Fechar</button></form>`;
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+document.getElementById('rupture-blessing')?.addEventListener('click',showActiveRuptureBlessing);
 let bossDefeatCount = 0;
 let bossCountedThisWave = false;
 let pendingBlessingChoice = false;
@@ -1973,7 +1996,7 @@ function championFirstCost(id){
 }
 
 function showBlessingChoice(onResolved){
-  const pool = Object.keys(BLESSINGS).filter(id=>!activeBlessings.includes(id));
+  const pool = Object.keys(BLESSINGS).filter(id=>!BLESSINGS[id].hidden && !activeBlessings.includes(id));
   if(pool.length===0){
     const taxCost = 500;
     const paid = Math.min(taxCost, coins);
@@ -4289,9 +4312,18 @@ let corruptedIdCounter = 90000;
 // Criaturas neutras que emergem da Rachadura depois da onda 15 — atacam jogador E inimigos, sem lado nenhum.
 // Como team:'corrupted' é diferente tanto de 'player' quanto de 'enemy', o sistema normal de alvo
 // (que já escolhe qualquer unidade de time diferente) já faz elas brigarem com todo mundo sozinho.
-function spawnCorruptedCreatures(waveNum){
-  if(waveNum<=15) return;
-  const count = Math.min(8, Math.floor((waveNum-14)/1.5));
+function applyRuptureCurse(unit){
+  if(ruptureState.curse!==RUPTURE_CURSE || unit.ruptureCursed || unit.team==='player' || unit.element!=='corrupted') return;
+  unit.hp *= RUPTURE_CURSE_MULTIPLIERS.hp;
+  unit.maxhp *= RUPTURE_CURSE_MULTIPLIERS.hp;
+  unit.atk *= RUPTURE_CURSE_MULTIPLIERS.attack;
+  unit.ruptureAttackSpeed = RUPTURE_CURSE_MULTIPLIERS.attackSpeed;
+  unit.ruptureCursed = true;
+}
+
+function spawnCorruptedCreatures(waveNum,fixtureCount=0){
+  if(waveNum<=15 && !fixtureCount) return;
+  const count = fixtureCount || Math.min(8, Math.floor((waveNum-14)/1.5));
   if(count<=0) return;
   const occ = occupiedMap();
   let centerHexes = allHexes.filter(h=>Math.abs(h.q)<=2 && !isBlockedTile(h) && occ[hexKey(h)]===undefined);
@@ -4301,11 +4333,12 @@ function spawnCorruptedCreatures(waveNum){
     if(centerHexes.length===0) break;
     const idx = Math.floor(Math.random()*centerHexes.length);
     const h = centerHexes.splice(idx,1)[0];
-    const waveScale = 1 + (waveNum-15)*0.06;
+    const waveScale = 1 + Math.max(0,waveNum-15)*0.06;
     // hordas: morrem rápido (menos vida), mas causam bastante dano — e explodem ao morrer
     const statOverride = { hp: Math.round(85*waveScale), atk: Math.round(23*waveScale), range: 1, speed: 1.1, dmgReduction: 0 };
     const def = {name:'Devorador', element:'corrupted', hp:statOverride.hp, atk:statOverride.atk, range:1, speed:1.1};
     const u = makeUnit(corruptedIdCounter++, 'corrupted', 'devorador', def, 1, h.q, h.r, statOverride, 1, []);
+    applyRuptureCurse(u);
     u.spawnPortalUntil = now + 900;
     u.actionTimer = 900; // fica "emergindo" do portal antes de poder agir
     units.push(u);
@@ -4332,6 +4365,7 @@ function applyTempEnemyStats(wavePicks){
       u.borrowedChampPower = w.borrowedChampPower || null;
       u.isDisciple = !!w.isDisciple;
       u.isWave60Boss = !!w.isWave60Boss;
+      applyRuptureCurse(u);
       if(u.isWave60Boss){
         const now = performance.now();
         u.ecoBlastAt = now + 3000;
@@ -4591,7 +4625,10 @@ function buildMatchReport(result='defeat'){
       selfHealing: stats.selfHealing ?? 0,
       healingDone: stats.healingDone ?? 0,
       kills: stats.kills,
-      deaths: stats.deaths || 0
+      deaths: stats.deaths || 0,
+      corruptionAffected: stats.corruptionAffected || 0,
+      corruptionDamage: stats.corruptionDamage || 0,
+      corruptionKills: stats.corruptionKills || 0
     }));
   return {
     version: GAME_VERSION,
@@ -4606,6 +4643,7 @@ function buildMatchReport(result='defeat'){
     bestWave: bestWaveEver,
     team: buildMyTeamSnapshot(),
     blessings: activeBlessings,
+    achievements: [...matchAchievements],
     bossesDefeated: bossDefeatCount,
     ranking
   };
@@ -4624,7 +4662,7 @@ function downloadMatchReport(report, filename){
 function renderMatchSummary(){
   const report = buildMatchReport();
   document.getElementById('summary-headline').textContent =
-    (report.rupture?.status==='defeat' ? `Derrota na Ruptura — antes da onda ${report.rupture.wave}` : `Derrota na onda ${report.wave}`)
+    `Derrota na onda ${report.wave}`
     + ` · Última onda normal vencida: ${report.lastWonWave} · Melhor onda alcançada: ${report.bestWave}`;
   const tableEl = document.getElementById('summary-table');
   const maxDamage = report.ranking[0]?.damageDealt || 1;
@@ -4635,6 +4673,7 @@ function renderMatchSummary(){
         value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
       <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Mitigado registrado: ${stats.damageMitigated ?? 'sem dados'} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
       <div class="champ-stats">Cura recebida: ${stats.healingReceived} · Autocura: ${stats.selfHealing} · Cura de suporte: ${stats.healingDone}</div>
+      ${stats.corruptionAffected ? `<div class="champ-stats">Corrupção Absoluta · Dano: ${formatCorruptionDamage(stats.corruptionDamage)} · Afetados: ${stats.corruptionAffected} · Abates: ${stats.corruptionKills}</div>` : ''}
     </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
   const encounter = report.rupture?.encounter;
   if(encounter){
@@ -4642,7 +4681,8 @@ function renderMatchSummary(){
     const heading = document.createElement('h3');
     heading.textContent = 'Confronto especial · A Ruptura';
     const overview = document.createElement('p');
-    overview.textContent = `${report.rupture.status==='victory'?'Vitória':'Derrota'} · ${encounter.spawned}/${encounter.planned} entradas · ${report.rupture.reward ?? 0} moedas`;
+    overview.textContent = `${report.rupture.status==='victory'?'Vitória':'Derrota'} · ${encounter.spawned}/${encounter.planned} entradas · ${report.rupture.reward ?? 0} moedas`
+      + (report.rupture.blessing ? ' · Soberania da Rachadura' : report.rupture.curse ? ' · A Rachadura Consumiu Você' : '');
     section.append(heading,overview);
     for(const [id,stats] of Object.entries(encounter.stats)){
       const line = document.createElement('p');
@@ -5319,7 +5359,37 @@ function explodeCombustion(unit){
   } finally { combustionBlastActive = false; }
 }
 
+function markAbsoluteCorruption(attacker,target){
+  if(mode!=='pve' || invasion?.rupture || !hasBlessing(SOVEREIGNTY) || target.absoluteCorruption ||
+    attacker.team!=='player' || attacker.alive===false || !Object.hasOwn(CHAMPION_CATALOG,attacker.champId) ||
+    (target.team!=='enemy' && target.team!=='corrupted')) return;
+  target.absoluteCorruption = {
+    msToTick:1000,
+    source:{team:'player',champId:attacker.champId,name:attacker.name,element:'corrupted',alive:false,itemIds:[]}
+  };
+  const stats = ensureMatchStats(attacker.champId);
+  stats.corruptionAffected = (stats.corruptionAffected || 0)+1;
+  log(`${attacker.name} aplica Corrupção Absoluta em ${target.name}.`,'hl');
+}
+
+function formatCorruptionDamage(amount){
+  return String(Number(amount.toFixed(2)));
+}
+
+function updateAbsoluteCorruption(target,dt){
+  const effect = target.absoluteCorruption;
+  if(!effect || !target.alive) return;
+  effect.msToTick -= dt;
+  while(effect.msToTick<=0 && target.alive){
+    effect.msToTick += 1000;
+    const rate = target.isBoss || target.isWave60Boss ? 0.02 : 0.05;
+    applyCoreDamage(effect.source,target,target.maxhp*rate,CORRUPTION_TICK,true);
+  }
+}
+
 function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
+  const corruptionTick = tag===CORRUPTION_TICK;
+  if(corruptionTick && !target.alive) return;
   if((attacker.inMagneticDomain || target.inMagneticDomain) && !resolvingDomainHit) return;
   const now = performance.now();
   if(target.element==='vento' && !ignoreDefense && target.alive){
@@ -5331,14 +5401,14 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       return;
     }
   }
-  const mult = elemMultiplier(attacker.element, target.element);
-  let dmg = Math.round(baseDmg * mult * jedegarAuraMultiplier(attacker) * (attacker.jedegarDeathBuffUntil && now < attacker.jedegarDeathBuffUntil ? 1.25 : 1) * (attacker.shavaSecretBonus ? 1.15 : 1) * (attacker.shavaWeakenUntil && now < attacker.shavaWeakenUntil ? 0.75 : 1));
-  if(countItem(attacker,'furia_crescente')>0 && Math.random()<0.18){
+  const mult = corruptionTick ? 1 : elemMultiplier(attacker.element, target.element);
+  let dmg = corruptionTick ? baseDmg : Math.round(baseDmg * mult * jedegarAuraMultiplier(attacker) * (attacker.jedegarDeathBuffUntil && now < attacker.jedegarDeathBuffUntil ? 1.25 : 1) * (attacker.shavaSecretBonus ? 1.15 : 1) * (attacker.shavaWeakenUntil && now < attacker.shavaWeakenUntil ? 0.75 : 1));
+  if(!corruptionTick && countItem(attacker,'furia_crescente')>0 && Math.random()<0.18){
     dmg = Math.round(dmg*1.5);
     spawnFloatText(attacker.rx, attacker.ry-36, 'CRÍTICO!', '#e8c250');
   }
   if(attacker.champId==='gelida' && attacker.gelidaDmgBuffUntil && now < attacker.gelidaDmgBuffUntil) dmg = Math.round(dmg*2); // fúria glacial pós-renascimento
-  if(target.vulnerableUntil && now < target.vulnerableUntil) dmg = Math.round(dmg*1.15);
+  if(!corruptionTick && target.vulnerableUntil && now < target.vulnerableUntil) dmg = Math.round(dmg*1.15);
   const damageBeforeDefense = dmg;
   if(!ignoreDefense){
     let effectiveReduction = target.dmgReduction || 0;
@@ -5373,19 +5443,23 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     const absorbed = Math.min(dmg, target.shecryShield);
     target.shecryShield -= absorbed;
     dmg -= absorbed;
-    if(absorbed>0) spawnFloatText(target.rx, target.ry-30, `ESCUDO -${absorbed}`, '#8fd4e8');
+    if(absorbed>0) spawnFloatText(target.rx, target.ry-30, `ESCUDO -${formatCorruptionDamage(absorbed)}`, '#8fd4e8');
   }
   if(target.team==='player' && CHAMPION_CATALOG[target.champId]){
     const stats = ensureMatchStats(target.champId);
     stats.damageMitigated = (stats.damageMitigated || 0) + Math.max(0, damageBeforeDefense - dmg);
   }
+  if(corruptionTick) dmg = Math.min(dmg,target.hp);
   target.hp -= dmg;
   target.flashUntil = now+150;
   if(dmg>0){
-    if(attacker.range && attacker.range>1) sfxRangedHit(); else sfxMeleeHit();
+    if(!corruptionTick){
+      if(attacker.range && attacker.range>1) sfxRangedHit(); else sfxMeleeHit();
+    }
     if(attacker.team==='player'){
       const stats = ensureMatchStats(attacker.champId);
       stats.damageDealt += dmg;
+      if(corruptionTick) stats.corruptionDamage = (stats.corruptionDamage || 0)+dmg;
       if(!invasion?.rupture) checkDamageRecord(attacker.champId, stats.damageDealt);
     }
     if(target.team==='player') ensureMatchStats(target.champId).damageTaken += dmg;
@@ -5395,10 +5469,10 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     }
   }
   let color = mult>1 ? '#f2a541' : (mult<1 ? '#7d8590' : '#e8e0d4');
-  if(dmg>0) spawnFloatText(target.rx, target.ry-24, (tag?tag+' ':'')+String(dmg), color);
+  if(dmg>0) spawnFloatText(target.rx, target.ry-24, corruptionTick ? formatCorruptionDamage(dmg) : (tag?tag+' ':'')+String(dmg), corruptionTick ? '#c792ff' : color);
   const cls = attacker.champId==='ferrha' ? 'hl' : '';
   const suffix = mult>1 ? ' (vantagem elemental!)' : mult<1 ? ' (resistido)' : '';
-  if(dmg>0) log(`${attacker.name} atinge ${target.name} — ${dmg} de dano${suffix}`, cls);
+  if(dmg>0 && !corruptionTick) log(`${attacker.name} atinge ${target.name} — ${dmg} de dano${suffix}`, cls);
 
   if((target.champId==='terrus' || target.borrowedChampPower==='terrus') && !target.stoneSkinUsed && target.hp>0 && target.hp/target.maxhp<=0.30){
     target.stoneSkinUsed = true;
@@ -5432,7 +5506,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
 
   if((target.champId==='raio' || target.borrowedChampPower==='raio') && !target.comboActive && target.comboHpArmed && target.hp>0 && target.hp/target.maxhp<=0.10){
     target.comboHpArmed = false;
-    triggerComboUltimate(target, attacker);
+    triggerComboUltimate(target, corruptionTick ? null : attacker);
   }
 
   if(target.champId==='shecry' && !target.shecryUltUsed && target.hp>0 && target.hp/target.maxhp<=0.30){
@@ -5464,7 +5538,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       spawnFloatText(attacker.rx, attacker.ry-52, `+${healAmt} vida`, '#c2445a');
     }
   }
-  if(dmg>0 && attacker.champId==='shava'){
+  if(!corruptionTick && dmg>0 && attacker.champId==='shava'){
     attacker.shavaHitCount = (attacker.shavaHitCount||0) + 1;
     if(attacker.shavaHitCount % 3 === 0){
       const shavaHealAmt = Math.round(dmg*0.10);
@@ -5645,9 +5719,11 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
         const xpAmt = (2 + Math.floor(wave/6)) + (target.team==='corrupted' ? 3 : 0);
         if(!invasion?.rupture){
           waveXpPool += xpAmt;
-          spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
+          if(!corruptionTick) spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
         }
-        ensureMatchStats(attacker.champId).kills++;
+        const stats = ensureMatchStats(attacker.champId);
+        stats.kills++;
+        if(corruptionTick) stats.corruptionKills = (stats.corruptionKills || 0)+1;
         if(stacksEnabled && attacker.champId==='nyx' && attacker.alive) triggerPredatoryInstinct(attacker);
         if(hasItem(attacker,'fragmento_corrompido') && Math.random()<0.25 && attacker.alive && attacker.hp<attacker.maxhp){
           const healAmt = Math.round(attacker.maxhp*0.15);
@@ -5674,13 +5750,16 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
             if(bossDefeatCount%3===0) pendingBlessingChoice = true;
           }
         }
-        if(target.team==='enemy' && isPassiveMoment(attacker) && !units.some(o=>o.alive && o.team==='enemy')){
+        if(!corruptionTick && target.team==='enemy' && isPassiveMoment(attacker) && !units.some(o=>o.alive && o.team==='enemy')){
           triggerFinisherSequence(resolveRealAttacker(attacker), ()=>{ checkVictory(); });
         }
       }
     }
   }
+  if(!corruptionTick && dmg>0 && target.alive && target.hp>0) markAbsoluteCorruption(attacker,target);
 }
+
+const applyCoreDamage = applyDamage;
 
 // Corrente Elétrica da Voltra: eletrifica o alvo (reduz velocidade), propaga pra outro inimigo a até 3 blocos
 // (25% mais fraca a cada salto), e acumula carga até estourar a Sobrecarga.
@@ -6159,6 +6238,11 @@ function updateMagneticDomain(dt){
   const domain = magneticDomain;
   const elapsed = Math.min(dt,domain.remaining);
   domain.remaining -= elapsed;
+  const arenaUnits = units;
+  units = domain.pair;
+  resolvingDomainHit = true;
+  try{ domain.pair.forEach(unit=>updateAbsoluteCorruption(unit,elapsed)); }
+  finally{ resolvingDomainHit = false; units = arenaUnits; }
   // Only the duelists can receive and deliver these basic strikes.
   for(let index=0;index<2;index++){
     const attacker = domain.pair[index], target = domain.pair[1-index];
@@ -6188,6 +6272,8 @@ function updateBattleLogic(dt){
   units.forEach(u=>{
     if(!u.alive || returned?.includes(u)) return;
 
+    updateAbsoluteCorruption(u,dt);
+    if(!u.alive) return;
     if(stacksEnabled){ updateCombustion(u,dt); if(!u.alive) return; }
 
     if(u.voltraDetonating && now >= u.voltraDetonateUntil){
@@ -6288,6 +6374,7 @@ function updateBattleLogic(dt){
           const statOverride = { hp: Math.round(70*waveScaleForSpawn), atk: Math.round(20*waveScaleForSpawn), range:1, speed:1.1, dmgReduction:0 };
           const def2 = {name:'Fragmento Corrompido', element:'corrupted', hp:statOverride.hp, atk:statOverride.atk, range:1, speed:1.1};
           const newU = makeUnit(corruptedIdCounter++, 'enemy', 'devorador', def2, 1, spot.q, spot.r, statOverride, 1, []);
+          applyRuptureCurse(newU);
           newU.spawnPortalUntil = now+900;
           newU.actionTimer = 900;
           occ[hexKey(spot)] = newU.id;
@@ -6475,6 +6562,7 @@ function updateBattleLogic(dt){
     if(u.overloadRecovery>0){ u.overloadRecovery = Math.max(0,u.overloadRecovery-dt); return; }
     u.actionTimer -= actionDt;
     if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
+      const previousAttack = u.attackAnim;
       doAction(u);
       const inFrenzy = u.frenzyUntil && now < u.frenzyUntil;
       let effSpeed = inFrenzy ? (u.speed||1)*1.8 : (u.speed||1);
@@ -6491,6 +6579,7 @@ function updateBattleLogic(dt){
         effSpeed *= (1 - 0.30*strength);
       }
       if(u.strideShot){ effSpeed *= 1.2; u.strideShot = false; }
+      if(u.ruptureAttackSpeed && previousAttack!==u.attackAnim) effSpeed *= u.ruptureAttackSpeed;
       u.actionTimer += 900/effSpeed;
     }
   });
@@ -6593,6 +6682,7 @@ function fillInvasion(){
       enemy.borrowedChampPower = pick.borrowedChampPower || null;
     }
     applyEnemySpecialPlan(enemy,pick);
+    applyRuptureCurse(enemy);
     if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain' && !invasion.rupture){
       enemy.hp = enemy.maxhp = 5;
       enemy.atk = 0;
@@ -6789,7 +6879,7 @@ function hideGlobalPrepTimer(){
 }
 const RUPTURE_RELICS = ['coroa_ferro','fragmento_corrompido','nucleo_rachadura'];
 let ruptureState = {version:1,status:'idle'};
-let ruptureStatsBefore = null;
+let rupturePreparation = null;
 
 function equippedRuptureRelics(team,progress){
   const carriers = RUPTURE_RELICS.map(relic=>({
@@ -6818,19 +6908,23 @@ function showRuptureDecision(){
   if(document.getElementById('experimental-rupture-choice')?.open) return;
   const dialog = document.createElement('dialog');
   dialog.id = 'experimental-rupture-choice';
-  dialog.style.cssText = 'width:min(440px,90vw);padding:26px;background:#21192d;color:#f5e8ff;border:1px solid #a987c7;border-radius:12px';
-  dialog.innerHTML = '<h2>A Ruptura</h2><p>As três relíquias abriram uma fenda. Você pode seguir para a próxima onda ou enfrentar o que saiu dela.</p><button class="ghost-btn" data-choice="flee">Fugir</button> <button class="main-btn" data-choice="fight">Enfrentar</button>';
+  dialog.className = 'rupture-outcome';
+  dialog.innerHTML = '<h2>A Ruptura</h2><p>As três relíquias abriram uma fenda. <strong>Enfrentar:</strong> vencer concede Soberania da Rachadura. Perder fortalece as criaturas corrompidas até o fim da partida.</p><p><strong>Fugir:</strong> continue sem prêmio ou penalidade.</p><button class="ghost-btn" data-choice="flee">Fugir</button> <button class="main-btn" data-choice="fight">Enfrentar</button>';
   dialog.addEventListener('cancel',event=>event.preventDefault());
   dialog.addEventListener('click',event=>{
     const choice = event.target.closest('[data-choice]')?.dataset.choice;
     if(!choice || ruptureState.status!=='pending') return;
     ruptureState.choice = choice;
-    ruptureState.status = choice==='fight' ? 'started' : 'fled';
+    if(choice==='flee'){
+      ruptureState.status = ruptureState.result = 'fled';
+      ruptureState.rewardProcessed = true;
+    }
     ruptureState.reward = 0;
     dialog.close();
     dialog.remove();
     if(choice==='fight') startRuptureEncounter();
     else {
+      setNavLocked(false);
       saveGameSnapshot();
       if(ruptureFixture==='flee'){
         downloadMatchReport(buildMatchReport('continued'),'ferro-e-lanca-ruptura-fuga.json');
@@ -6840,61 +6934,103 @@ function showRuptureDecision(){
   });
   document.body.append(dialog);
   dialog.showModal();
+  ruptureState.found = true;
+  unlockAchievement('rupture_discovered');
+  saveGameSnapshot();
 }
 
 function startRuptureEncounter(){
-  clearGameSnapshot();
-  setMenuLocked(true);
-  ruptureStatsBefore = structuredClone(matchStats);
-  resetRoundTracking();
-  const plan = Array.from({length:20},(_,index)=>{
-    const key = index%2 ? 'sylv' : 'ktul';
-    return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
-  });
-  invasion = {total:plan.length,spawned:0,rupture:true,cap:6,plan:planEnemySpecials(plan,20,true)};
-  startNewWaveLog(wave);
-  buildTeams(teamP1,[],false);
-  fillInvasion();
-  if(ruptureFixture==='loss'){
+  const forceLoss = ruptureFixture==='loss' || ruptureFixture==='curse';
+  const forceWin = ruptureFixture==='win' || ruptureFixture==='corruption';
+  rupturePreparation = structuredClone({matchStats,owned,coins,itemInventory,teamP1,teamP1Positions,
+    totalCoinsThisRun,jedegarProgress,teamExpansionTier,bossDefeatCount,pendingBlessingChoice});
+  try{
+    setMenuLocked(true);
+    setNavLocked(true);
+    resetRoundTracking();
+    const plan = Array.from({length:20},(_,index)=>{
+      const key = index%2 ? 'sylv' : 'ktul';
+      return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
+    });
+    invasion = {total:plan.length,spawned:0,rupture:true,cap:6,plan:planEnemySpecials(plan,20,true)};
+    startNewWaveLog(wave);
+    buildTeams(teamP1,[],false);
+    fillInvasion();
+    if(invasion.spawned!==invasion.cap) throw new Error('A arena não comporta a Ruptura.');
     for(const unit of units){
-      if(unit.team==='player'){ unit.hp = 1; unit.atk = 1; }
-      else { unit.range = 20; unit.atk = 100; unit.actionTimer = 100; }
+      if(unit.team==='player' && forceLoss){ unit.hp = 1; unit.atk = 1; }
+      if(unit.team==='enemy' && forceLoss){ unit.range = 20; unit.atk = 100; unit.actionTimer = 100; }
+      if(unit.team==='player' && forceWin){ unit.hp = unit.maxhp = 5000; unit.atk = 1000; unit.range = 20; }
     }
+    document.getElementById('banner').style.display='none';
+    log('A Ruptura — confronto especial antes da onda '+wave+'.','hl');
+    showScreen('battle');
+    startBattleLoopIfNeeded();
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(PREP_SAVE_KEY);
+    safePrep = false;
+    ruptureState.status = 'started';
+    battleActive = true;
+  }catch(error){
+    console.error('Falha ao montar a Ruptura',error);
+    restoreRupturePreparation();
+    ruptureState.choice = null;
+    showRuptureDecision();
+    showAppToast('A Ruptura não iniciou. Você pode tentar novamente ou fugir.',8000);
+    return;
   }
-  document.getElementById('banner').style.display='none';
-  log('A Ruptura — confronto especial antes da onda '+wave+'.','hl');
-  battleActive = true;
   startBattleMusic();
-  showScreen('battle');
-  startBattleLoopIfNeeded();
+}
+
+function restoreRupturePreparation(){
+  ({matchStats,owned,coins,itemInventory,teamP1,teamP1Positions,totalCoinsThisRun,
+    jedegarProgress,teamExpansionTier,bossDefeatCount,pendingBlessingChoice} = rupturePreparation);
+  rupturePreparation = null;
+  invasion = null;
+  units = [];
+  resetRoundTracking();
+  updateCoinBadge();
 }
 
 function finishRuptureEncounter(won,stats){
-  ruptureState.status = won ? 'victory' : 'defeat';
+  if(ruptureState.status!=='started' || ruptureState.rewardProcessed || !invasion?.rupture) return;
+  ruptureState.status = ruptureState.result = won ? 'victory' : 'defeat';
   ruptureState.encounter = {
     planned:invasion.total,spawned:invasion.spawned,cap:invasion.cap,
     elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
     enemySpecials:enemySpecialReport(invasion.plan),
     ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {})
   };
-  invasion = null;
-  matchStats = ruptureStatsBefore;
-  resetRoundTracking();
+  restoreRupturePreparation();
+  ruptureState.rewardProcessed = true;
+  if(won){
+    ruptureState.blessing = SOVEREIGNTY;
+    if(!hasBlessing(SOVEREIGNTY)) activeBlessings.push(SOVEREIGNTY);
+  } else {
+    ruptureState.curse = RUPTURE_CURSE;
+  }
+  safePrep = true;
+  unlockAchievement(won ? 'rupture_victory' : 'rupture_defeat');
+  saveGameSnapshot();
   const banner = document.getElementById('banner');
   banner.className = won ? 'win' : 'lose';
   banner.textContent = won ? 'Ruptura vencida' : 'Derrota na Ruptura';
-  if(won){
-    safePrep = true;
-    saveGameSnapshot();
-    openPositionSelect(teamP1,'left',getPlayerZoneSlots(),'Após a Ruptura · Onda '+wave,positions=>{
-      teamP1Positions = positions;
-      finishPrepContinue();
-    },null,teamP1Positions);
-  } else {
-    stopBattleMusic();
-    document.getElementById('quit-battle-btn').style.display='block';
-    document.getElementById('view-summary-btn').style.display='block';
-  }
+  banner.style.display = 'block';
+  const continuePreparation = ()=>openPositionSelect(teamP1,'left',getPlayerZoneSlots(),'Após a Ruptura · Onda '+wave,positions=>{
+    teamP1Positions = positions;
+    finishPrepContinue();
+  },null,teamP1Positions);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rupture-outcome';
+  const blessingBadge = document.getElementById('rupture-blessing');
+  if(blessingBadge) blessingBadge.hidden = !won;
+  dialog.innerHTML = won
+    ? `<h2>${BLESSINGS[SOVEREIGNTY].name.toUpperCase()}</h2><p>${BLESSINGS[SOVEREIGNTY].pro}</p>`
+    : '<h2>A RACHADURA CONSUMIU VOCÊ</h2><p>Você não conquistou a corrupção. Agora ela caça você.</p>';
+  dialog.innerHTML += '<form method="dialog"><button class="main-btn">Continuar para a preparação</button></form>';
+  dialog.addEventListener('close',()=>{ dialog.remove(); continuePreparation(); },{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function startPrepTimer(){
@@ -6960,7 +7096,7 @@ function finishPrepContinue(){
     if(ruptureState.status==='pending') return;
     const carriers = equippedRuptureRelics(teamP1,owned);
     if(ruptureState.status==='idle' && carriers){
-      ruptureState = {version:1,status:'pending',wave,carriers};
+      ruptureState = {version:1,status:'pending',wave,carriers,found:false,choice:null,result:null,blessing:null,curse:null,rewardProcessed:false};
       saveGameSnapshot();
       showRuptureDecision();
       return;
@@ -7014,7 +7150,19 @@ function startNextNormalWave(){
         buildTeams(teamP1, wavePicks.map(w=>w.key), false);
         applyTempEnemyStats(wavePicks);
       }
-      spawnCorruptedCreatures(wave);
+      const showCurse = ruptureFixture==='curse' && ruptureState.curse===RUPTURE_CURSE &&
+        wave===ruptureState.wave;
+      spawnCorruptedCreatures(wave,showCurse ? 1 : 0);
+      if(ruptureFixture==='corruption' && ruptureState.blessing===SOVEREIGNTY && wave===ruptureState.wave){
+        const enemies = units.filter(unit=>unit.team==='enemy');
+        enemies.slice(0,2).forEach((enemy,index)=>{
+          enemy.isBoss = index===1;
+          enemy.hp = enemy.maxhp = 400;
+          enemy.atk = 0;
+          enemy.actionTimer = 60000;
+          enemy.dmgReduction = .9;
+        });
+      }
       // full heal happens naturally since buildTeams recreates units at max hp
       document.getElementById('banner').style.display='none';
       log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
@@ -7486,10 +7634,20 @@ function renderFrame(){
     }
     g.appendChild(circ);
 
+    if(u.absoluteCorruption || u.ruptureCursed){
+      const radius = u.isBoss ? 24 : 18;
+      const aura = document.createElementNS(svg.namespaceURI,'path');
+      aura.setAttribute('d',
+        `M${drawX-radius} ${drawY}a${radius} ${radius} 0 1 0 ${radius*2} 0a${radius} ${radius} 0 1 0 ${-radius*2} 0`
+        + `M${drawX+radius+3} ${drawY-12}h2 M${drawX-radius-5} ${drawY+9}h1 M${drawX+radius+1} ${drawY+4}h1`);
+      aura.setAttribute('class',u.ruptureCursed ? 'rupture-aura cursed' : 'rupture-aura');
+      g.appendChild(aura);
+    }
+
     const label = document.createElementNS('http://www.w3.org/2000/svg','text');
     label.setAttribute('x',drawX); label.setAttribute('y', u.isBoss ? drawY-27 : drawY-20);
     label.setAttribute('class','hex-label');
-    label.textContent = u.isBoss ? '★ '+u.name : u.name;
+    label.textContent = (u.isBoss ? '★ ' : '')+u.name+(u.ruptureCursed ? ' ◆' : u.absoluteCorruption ? ' ✧' : '');
     g.appendChild(label);
 
     if(u.team==='player' && (u.itemIds||[]).some(iid=>ITEM_CATALOG[iid] && ITEM_CATALOG[iid].isRelic)){

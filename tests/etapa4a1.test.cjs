@@ -48,7 +48,7 @@ test('falha de montagem preserva checkpoint, início válido consome apenas o pe
   const noop = ()=>{};
   const state = {
     battleActive:false,safePrep:true,ruptureEnabled:true,invasionQaEnabled:false,wave:6,
-    waveAssemblyPending:false, failNextWaveAssembly:true,inMatch:true,units:[], invasion:null,
+    waveAssemblyPending:false, ruptureFixture:null, failNextWaveAssembly:true,inMatch:true,units:[], invasion:null,
     teamP1:['frosk'],banterNextRoundPve:{},SAVE_KEY:'old-qa',PREP_SAVE_KEY:'qa',
     document:{getElementById:()=>({style:{},classList:{remove:noop}})},console:{error:noop},
     setTimeout:cb=>{state.runAssembly=cb;},saveGameSnapshot:noop,setMenuLocked:noop,setNavLocked:noop,

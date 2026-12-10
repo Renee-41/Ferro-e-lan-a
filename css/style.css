@@ -603,3 +603,14 @@
     10%{ opacity:1; }
     100%{ transform:translate(var(--drift,0px), -420px); opacity:0; }
   }
+
+/* Ruptura: pigmented status rings reuse the arena's SVG redraw. */
+.rupture-aura{fill:none;stroke:#c792ff;stroke-width:2;stroke-dasharray:4 3;stroke-linecap:round;pointer-events:none}
+.rupture-aura.cursed{stroke:#ad56fd;stroke-width:3;stroke-dasharray:none}
+.rupture-outcome{width:min(440px,calc(100vw - 32px));padding:24px;background:#21192d;color:#f5e8ff;border:1px solid #a987c7;border-radius:12px}
+.rupture-outcome::backdrop{background:#100a15c9}
+.rupture-outcome h2{color:#e6c6ff;margin-top:0}
+.rupture-outcome p{line-height:1.45}
+.rupture-outcome form{margin-top:16px}
+#rupture-blessing{color:#e6c6ff;border-color:#9a66c7}
+#rupture-blessing[hidden]{display:none}
