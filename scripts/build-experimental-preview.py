@@ -49,23 +49,26 @@ def modules(name):
     return re.findall(r"\['[^']+',\s*'(js/[^']+)'\]", read(name))
 
 html = read("index.html")
+candidate_html, replacements = re.subn(
+    r'(?=<script src="\./js/game\.js\?)',
+    '<script>window.FerroDistribution = "candidate";</script>\n',
+    html,
+)
+if replacements != 1:
+    raise SystemExit("Expected exactly one game entry point")
+candidate_entry = "index.html" if args.candidate else "candidate.html"
+data = candidate_html.encode("utf-8")
+(args.destination / candidate_entry).write_bytes(data)
+hashes[candidate_entry] = hashlib.sha256(data).hexdigest()
 if args.candidate:
-    html, replacements = re.subn(
-        r'(?=<script src="\./js/game\.js\?)',
-        '<script>window.FerroDistribution = "candidate";</script>\n',
-        html,
-    )
-    if replacements != 1:
-        raise SystemExit("Expected exactly one game entry point")
-    data = html.encode("utf-8")
-    (args.destination / "index.html").write_bytes(data)
-    hashes["index.html"] = hashlib.sha256(data).hexdigest()
+    (args.destination / "candidate.html").unlink(missing_ok=True)
 build = re.search(r"const EXPERIMENTAL_BUILD = '([^']+)'", read("js/game.js")).group(1)
 manifest = {
     "source": args.source,
     "sourceTree": tree,
     "build": build,
     "distribution": "candidate" if args.candidate else "experimental",
+    "candidateEntry": candidate_entry,
     "scripts": {
         "htmlOrder": re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', html),
         "dynamicExecutionOrder": [
@@ -79,7 +82,7 @@ manifest = {
         "Copy tracked index.html, version.json, css, js and assets from HEAD without altering bytes.",
         "Exclude preview-v1 and the official Firebase connector from publication.",
         "Generate this manifest. Hosting configuration belongs to the preview repository.",
-        *(["Enable isolated candidate profile through the HTML entry point."] if args.candidate else []),
+        f"Enable the isolated candidate profile in {candidate_entry}.",
     ],
     "sha256": hashes,
 }
