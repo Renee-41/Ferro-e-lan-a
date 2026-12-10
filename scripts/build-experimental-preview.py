@@ -8,6 +8,7 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("destination", type=pathlib.Path, help="Empty or existing static output directory")
+parser.add_argument("--source-tree", help="Verified remote tree for an equivalent checkout without the source commit")
 parser.add_argument("--candidate", action="store_true", help="Build isolated RC rehearsal without URL flags")
 parser.add_argument("--source", required=True, help="Full SHA of the published source commit")
 args = parser.parse_args()
@@ -17,6 +18,13 @@ if not re.fullmatch(r"[a-f0-9]{40}", args.source):
 root = pathlib.Path(__file__).resolve().parents[1]
 args.destination.mkdir(parents=True, exist_ok=True)
 tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=root, text=True).strip()
+source_tree = subprocess.run(
+    ["git", "rev-parse", "--verify", f"{args.source}^{{tree}}"],
+    cwd=root, capture_output=True, text=True,
+)
+if (source_tree.stdout.strip() if source_tree.returncode == 0 else args.source_tree) != tree:
+    parser.error("source commit must resolve to the checkout tree or supply its verified --source-tree")
+
 paths = subprocess.check_output(
     ["git", "ls-tree", "-rz", "--name-only", "HEAD", "--", "index.html", "version.json", "css", "js", "assets"],
     cwd=root,
