@@ -1,15 +1,17 @@
 const invasionQaParams = new URLSearchParams(location.search);
+const unifiedCampaign = invasionQaParams.get('campaign')==='unified';
 const stackLab = invasionQaParams.get('stackLab');
-const stacksEnabled = !!stackLab || invasionQaParams.get('stacks')==='1';
+const stacksEnabled = unifiedCampaign || !!stackLab || invasionQaParams.get('stacks')==='1';
 const combustionSplash = stacksEnabled && invasionQaParams.get('combustion')==='splash';
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1' || !!stackLab;
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
 const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
-const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='1';
+const ruptureEnabled = !invasionQaEnabled && (unifiedCampaign || invasionQaParams.get('rupture')==='1');
 const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
-const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
+const enemySpecialsEnabled = unifiedCampaign || invasionQaParams.get('specials')==='1';
 function experimentalStorageKey(key){
+  if(unifiedCampaign) key += 'UnifiedCampaignQA';
   if(combustionSplash) key += 'CombustionSplashQA';
   if(invasionQaEnabled) return key+'InvasionQA';
   if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
@@ -4165,7 +4167,7 @@ function startPveRun(){
   logHistory = [];
   startNewWaveLog(1);
   invasion = null;
-  if(invasionQaEnabled){
+  if(invasionQaEnabled || unifiedCampaign){
     const keys = enemySpecialsEnabled || invasionFixture || stackLab ? ['ktul','sylv'] : ['ktul'];
     const plan = Array.from({length:50},(_,index)=>{
       const key = keys[index%keys.length];
@@ -4173,7 +4175,7 @@ function startPveRun(){
     });
     const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
     const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
-    invasion = {total:plan.length,spawned:0,plan:planEnemySpecials(plan,distributionWave,enemySpecialsEnabled || !!stackLab)};
+    invasion = {total:plan.length,spawned:0,cap:unifiedCampaign ? 6 : invasionQaCap,plan:planEnemySpecials(plan,unifiedCampaign ? wave : distributionWave,enemySpecialsEnabled || !!stackLab)};
     if(enemySpecialsEnabled && (invasionFixture==='heal' || invasionFixture==='heal-full')){
       const assigned = plan.find(pick=>pick.experimentalSpecial);
       if(assigned && assigned!==plan[0]){
@@ -4205,7 +4207,7 @@ function startPveRun(){
         unit.atk = 100;
       }
     }
-    log('Cenário QA de invasão: 50 inimigos, limite '+invasionQaCap+' simultâneos.', 'sys');
+    log('Cenário QA de invasão: 50 inimigos, limite '+invasion.cap+' simultâneos.', 'sys');
   } else {
     buildTeams(teamP1, wavePicks.map(w=>w.key), false);
     applyTempEnemyStats(wavePicks);
@@ -4577,6 +4579,7 @@ function buildMatchReport(result='defeat'){
   return {
     version: GAME_VERSION,
     build: EXPERIMENTAL_BUILD,
+    ...(unifiedCampaign ? {campaign:'unified'} : {}),
     lastWonWave,
     ...(stacksEnabled ? {combustionVariant:combustionSplash?'splash':'direct'} : {}),
     waves: waveReports,
@@ -6549,7 +6552,7 @@ function checkVictory(){
       waveReports.push({wave, ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {}), result:won?'victory':'defeat',
         elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
         ...((enemySpecialsEnabled || stackLab) ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
-        ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasionQaCap}} : {})});
+        ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasion.cap ?? invasionQaCap}} : {})});
       invasion = null;
       if(won){
         bannerEl.className='win'; bannerEl.textContent=`Onda ${wave} concluída!`;
