@@ -7293,6 +7293,7 @@ function renderFrame(){
     }
     const flashing = now < u.flashUntil;
     const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('data-unit-id',u.id);
 
     if(u.taunt){
       const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
@@ -7928,7 +7929,10 @@ function loop(ts){
     updateAnimations(dt);
     updateEmberEvents();
     updateComboState();
-    if(shouldRenderArena) renderFrame();
+    if(shouldRenderArena){
+      renderFrame();
+      window.Arena3D?.frame(units);
+    }
   } else {
     const animationStart = performance.now();
     updateAnimations(dt);
@@ -7937,7 +7941,10 @@ function loop(ts){
     const comboStart = performance.now();
     updateComboState();
     const renderStart = performance.now();
-    if(shouldRenderArena) renderFrame();
+    if(shouldRenderArena){
+      renderFrame();
+      window.Arena3D?.frame(units);
+    }
     const end = performance.now();
     frameProfile[frameSampleIndex++ % 600] = {
       wave, phase:battleActive?'battle':document.querySelector('.screen.active')?.id,
