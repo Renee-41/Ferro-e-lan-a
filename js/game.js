@@ -1,6 +1,7 @@
 const invasionQaParams = new URLSearchParams(location.search);
 const invasionQaEnabled = invasionQaParams.get('invasion')==='1';
 const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
+const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
 const ruptureEnabled = !invasionQaEnabled && invasionQaParams.get('rupture')==='1';
 const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
 const enemySpecialsEnabled = invasionQaParams.get('specials')==='1';
@@ -3722,9 +3723,14 @@ function planEnemySpecials(picks, waveNum, enabled=enemySpecialsEnabled){
   const rate = waveNum<=10 ? .1 : waveNum<=20 ? .2 : waveNum<=30 ? .3 : waveNum<=50 ? .4 : .5;
   const quota = Math.max(1,Math.ceil(eligible.length*rate));
   const slots = eligible.filter(pick=>!pick.scaled.special && !pick.borrowedChampPower);
+  const categories = [slots.filter(pick=>pick.scaled.range<=1),slots.filter(pick=>pick.scaled.range>1)];
   const remaining = Math.min(slots.length,Math.max(0,quota-eligible.filter(pick=>pick.scaled.special).length));
   for(let index=0;index<remaining;index++){
-    const pick = slots[Math.floor((index+.5)*slots.length/remaining)];
+    const primary = categories[index%categories.length];
+    const group = primary.length ? primary : categories.find(category=>category.length);
+    // Select near successive proportional positions, while rotating eligible categories.
+    const position = Math.min(group.length-1,Math.floor((index+.5)*group.length/remaining));
+    const [pick] = group.splice(position,1);
     const range = pick.scaled.range>1 ? 'ranged' : 'melee';
     const compatible = Object.entries(ENEMY_CYCLIC_SPECIALS)
       .filter(([,special])=>special.range==='any' || special.range===range)
@@ -3920,7 +3926,7 @@ function startPveRun(){
   startNewWaveLog(1);
   invasion = null;
   if(invasionQaEnabled){
-    const keys = enemySpecialsEnabled ? ['ktul','sylv'] : ['ktul'];
+    const keys = enemySpecialsEnabled || invasionFixture ? ['ktul','sylv'] : ['ktul'];
     const plan = Array.from({length:50},(_,index)=>{
       const key = keys[index%keys.length];
       return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
@@ -3928,9 +3934,23 @@ function startPveRun(){
     const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
     const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
     invasion = {total:plan.length,spawned:0,plan:planEnemySpecials(plan,distributionWave)};
+    if(enemySpecialsEnabled && (invasionFixture==='heal' || invasionFixture==='heal-full')){
+      const assigned = plan.find(pick=>pick.experimentalSpecial);
+      if(assigned && assigned!==plan[0]){
+        delete assigned.experimentalSpecial;
+        assigned.scaled.special = null;
+      }
+      plan[0].experimentalSpecial = 'cura';
+    }
 
     buildTeams(teamP1, [], false);
     fillInvasion();
+    if(invasionFixture==='win'){
+      for(const unit of units.filter(unit=>unit.team==='player')){
+        unit.hp = unit.maxhp = 5000;
+        unit.atk = 100;
+      }
+    }
     log('Cenário QA de invasão: 50 inimigos, limite '+invasionQaCap+' simultâneos.', 'sys');
   } else {
     buildTeams(teamP1, wavePicks.map(w=>w.key), false);
@@ -5606,7 +5626,10 @@ function doAction(u){
         allies.sort((a,b)=>(a.hp/a.maxhp)-(b.hp/b.maxhp));
         if(allies[0]){ const before = allies[0].hp; allies[0].hp = Math.min(allies[0].maxhp, allies[0].hp+Math.round(allies[0].maxhp*0.25));
           recordEnemySpecial(u);
-          if(u.specialTelemetry) u.specialTelemetry.healing += allies[0].hp-before; spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
+          if(u.specialTelemetry){
+            u.specialTelemetry.healing += allies[0].hp-before;
+            (u.specialTelemetry.heals ||= []).push({target:allies[0].id,before,after:allies[0].hp});
+          } spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
       }
     }
   } else {
@@ -5942,6 +5965,10 @@ function fillInvasion(){
     enemy.atk = 1;
     enemy.special = null;
     applyEnemySpecialPlan(enemy,pick);
+    if(!invasion.rupture && (invasionFixture==='heal' || invasionFixture==='heal-full')){
+      if(invasion.spawned===0){ enemy.hitCount=3; enemy.range=20; enemy.cantMove=true; enemy.actionTimer=900; }
+      if(invasion.spawned===1 && invasionFixture==='heal') enemy.hp=25;
+    }
     enemy.invasionRevealAt = performance.now() + 360;
     units.push(enemy);
     occupied.add(hexKey(slot));
