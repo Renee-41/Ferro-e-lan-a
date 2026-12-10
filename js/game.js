@@ -59,29 +59,24 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   const music = document.getElementById('intro-music');
   const preshow = document.getElementById('intro-preshow');
-  const splashEl = document.getElementById('intro-splash-text');
   const introScreen = document.getElementById('intro-screen');
   const glowWrap = document.getElementById('intro-glow-wrap');
   const volSlider = document.getElementById('intro-volume-slider');
   const soundHint = document.getElementById('intro-sound-hint');
   const pressStartBtn = document.getElementById('intro-press-start-btn');
+  const introSubtitle = document.getElementById('intro-subtitle');
   if(pressStartBtn) pressStartBtn.disabled = true;
   if(soundHint) soundHint.hidden = true;
   const overallFade = document.getElementById('intro-overall-fade');
 
-  // música já vem cortada certinha (começa em 0:00 = o antigo 1:43) — toca do
-  // zero sem precisar pular pra lugar nenhum, então não sofre mais dos bugs de seek.
-  const CLIMAX_AT = 24;         // clímax exato dentro do arquivo já cortado
-  const WAIT_DURATION = CLIMAX_AT; // ~24s de logos antes do clímax
-  const BG_REVEAL_DELAY = 700;  // ms — o "fundo" da logo entra este tempo depois das letras
-  const PRESS_START_DELAY = 2400; // ms depois do clímax até o botão aparecer
-
-  // 3 logos fictícias, comprimidas nesses ~24s (cada uma com fade-in/hold/fade-out)
-  const SPLASH_CARDS = [
-    {start:1,  end:7,  text:'RACHADURA STUDIOS'},
-    {start:8,  end:14, text:'em parceria com FORJA COLETIVA'},
-    {start:15, end:21, text:'RENEE41 apresenta'},
-  ];
+  // Use the existing musical accent while keeping the visual sequence short.
+  const CLIMAX_AT = 24;
+  const IMPACT_DELAY = 750;
+  const REVEAL_DELAY = 1750;
+  const INTRO_MUSIC_OFFSET = CLIMAX_AT - IMPACT_DELAY/1000;
+  const reducedIntroMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let impactTimer = null;
+  let revealTimer = null;
   let titleTriggered = false;
   let introEnded = false;
   let introBattleActive = false; // as bolinhas só lutam a partir do clímax (nome do jogo)
@@ -273,7 +268,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   let canvasRunning = true;
   let lastFrameTime = performance.now();
   function canvasLoop(now){
-    if(!canvasRunning) return;
+    if(!canvasRunning || reducedIntroMotion || !ctx) return;
     if(canvas && ctx){
       const dt = Math.min(0.05, (now-lastFrameTime)/1000);
       lastFrameTime = now;
@@ -289,7 +284,6 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     }
     requestAnimationFrame(canvasLoop);
   }
-  requestAnimationFrame(canvasLoop);
 
   function endIntroSequence(){
     if(introEnded) return;
@@ -301,15 +295,11 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     if(canvas && canvas.parentNode) canvas.remove();
   }
 
-  // Pula direto pro clímax (nome do jogo + Press Start).
-  // Agora isso só é acionado pelo botão explícito "Pular".
-  function skipToClimax(){
-    if(!introStarted || introEnded || titleTriggered) return;
-    clearInterval(tickInterval);
-    clockStart = performance.now() - WAIT_DURATION*1000; // realinha o relógio pro instante do clímax
-    tryPlayAudio(); // conta como gesto do usuário, libera o áudio se ainda não tinha
+  function skipToReveal(){
+    if(!titleTriggered || introEnded || !pressStartBtn?.disabled) return;
     seekWebAudioTo(CLIMAX_AT);
-    triggerClimax();
+    revealExpansion(true);
+    pressStartBtn.focus();
   }
   const skipIntroBtn = document.createElement('button');
   if(preshow){
@@ -323,7 +313,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     skipIntroBtn.addEventListener('click', (e)=>{
       e.preventDefault();
       e.stopPropagation();
-      skipToClimax();
+      skipToReveal();
     });
   }
 
@@ -332,46 +322,47 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   if(volSlider){
     volSlider.addEventListener('input', ()=>{
       userVolume = volSlider.value/100;
-      if(music && !music.paused) applyRampedVolume((performance.now()-clockStart)/1000);
+      syncIntroVolume();
     });
   }
 
-  function applyRampedVolume(elapsed){
+  function syncIntroVolume(){
     if(!gainNode || introMusicFading) return;
-    let ramp;
-    if(elapsed < WAIT_DURATION){
-      const progress = Math.min(1, Math.max(0, elapsed / WAIT_DURATION));
-      ramp = 0.10 + progress*progress*0.85;
-    } else if(elapsed < WAIT_DURATION + 6){
-      ramp = 0.95;
-    } else {
-      ramp = 0.35;
-    }
-    gainNode.gain.value = Math.max(0, Math.min(1, ramp * userVolume));
+    gainNode.gain.value = userVolume * (currentIntroElapsed() >= CLIMAX_AT ? 0.95 : 0.65);
   }
 
-  function triggerClimax(){
+  function revealExpansion(immediate=false){
+    clearTimeout(impactTimer);
+    clearTimeout(revealTimer);
+    introScreen.classList.add('reveal-complete');
+    if(immediate) introScreen.classList.add('reveal-instant');
+    glowWrap?.classList.add('show');
+    introSubtitle.hidden = false;
+    skipIntroBtn.hidden = true;
+    pressStartBtn.disabled = false;
+    pressStartBtn.classList.add('show');
+  }
+
+  function showExpansionOpening(){
     titleTriggered = true;
-    skipIntroBtn.disabled = true;
-    skipIntroBtn.style.visibility = 'hidden';
-    introBattleActive = true;
-    splashEl.style.opacity = '0';
-    if(introScreen) introScreen.style.display = 'flex';
-    triggerBeam();
-    if(introScreen){
-      introScreen.classList.add('impact-shake');
-      setTimeout(()=> introScreen.classList.remove('impact-shake'), 350);
+    introScreen.style.display = 'flex';
+    preshow?.style.setProperty('display', 'none');
+    introScreen.appendChild(skipIntroBtn);
+    skipIntroBtn.disabled = false;
+    skipIntroBtn.style.visibility = '';
+    if(reducedIntroMotion){
+      revealExpansion(true);
+      return;
     }
-    if(glowWrap){
-      glowWrap.classList.remove('show');
-      setTimeout(()=> glowWrap.classList.add('show'), BG_REVEAL_DELAY);
-    }
-    setTimeout(()=>{
-      if(pressStartBtn){
-        pressStartBtn.disabled = false;
-        pressStartBtn.classList.add('show');
-      }
-    }, PRESS_START_DELAY);
+    impactTimer = setTimeout(()=>{
+      introScreen.classList.add('rupture-impact');
+      syncIntroVolume();
+      glowWrap?.classList.add('show');
+      introBattleActive = true;
+      triggerBeam();
+      spawnEmberBurst(window.innerWidth*.55, window.innerHeight*.48, 12);
+    }, IMPACT_DELAY);
+    revealTimer = setTimeout(revealExpansion, REVEAL_DELAY);
   }
 
   if(pressStartBtn){
@@ -380,22 +371,23 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
       pressStartBtn.disabled = true;
       window.stopIntroMusic(1600);
       const rect = pressStartBtn.getBoundingClientRect();
-      triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
-      spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
+      if(!reducedIntroMotion){
+        triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
+        spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
+      }
       pressStartBtn.classList.add('impact-flash');
       pressStartBtn.classList.remove('show');
       if(overallFade) overallFade.classList.add('show');
       setTimeout(()=>{
         endIntroSequence();
         if(readMobileEquipPreference()===null) document.getElementById('mobile-mode-ask-overlay').classList.add('show');
-      }, 850);
+      }, reducedIntroMotion ? 0 : 850);
     });
   }
 
-  // relógio próprio (não depende do áudio) — a intro roda automaticamente ao carregar a página
+  // O relógio da abertura começa com o gesto de entrada, mesmo sem áudio.
   let clockStart = 0;
   let introStarted = false;
-  let tickInterval = null;
   function currentIntroElapsed(){
     return introStarted ? Math.max(0, (performance.now() - clockStart) / 1000) : 0;
   }
@@ -442,6 +434,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     sourceNode = audioCtx.createBufferSource();
     sourceNode.buffer = audioBuffer;
     sourceNode.connect(gainNode);
+    syncIntroVolume();
     const safeOffset = Math.max(0, Math.min(offsetSeconds, audioBuffer.duration - 0.05));
     try{ sourceNode.start(0, safeOffset); }catch(e){ return false; }
     audioIsPlaying = true;
@@ -491,7 +484,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     audioCtx.resume().then(startWhenReady).catch(()=>{});
   }
 
-  // pula a música direto pro ponto certo (usado no clímax via Espaço, por exemplo)
+  // Alinha a música ao impacto quando a abertura é pulada.
   function seekWebAudioTo(offsetSeconds){
     if(musicEnabled && webAudioReady){ startWebAudioAt(offsetSeconds); }
   }
@@ -510,34 +503,16 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   function beginIntro(){
     if(introStarted) return;
     introStarted = true;
-    clockStart = performance.now();
+    clockStart = performance.now() - INTRO_MUSIC_OFFSET*1000;
     entry.remove();
-    skipIntroBtn.disabled = false;
-    skipIntroBtn.style.visibility = '';
-    tickInterval = setInterval(tick, 200);
-    tick();
+    showExpansionOpening();
+    requestAnimationFrame(canvasLoop);
   }
   entry.addEventListener('click', ()=>{
     if(introStarted) return;
     beginIntro();
     tryPlayAudio();
   });
-
-  const tick = ()=>{
-    if(introEnded){ return; }
-    const elapsed = (performance.now() - clockStart) / 1000;
-    applyRampedVolume(elapsed);
-    if(!titleTriggered){
-      if(elapsed >= WAIT_DURATION){
-        clearInterval(tickInterval);
-        triggerClimax();
-      } else {
-        const card = SPLASH_CARDS.find(c=> elapsed>=c.start && elapsed<=c.end);
-        splashEl.textContent = card ? card.text : '';
-        splashEl.style.opacity = card ? '1' : '0';
-      }
-    }
-  };
   if(!preshow) beginIntro();
 })();
 
@@ -1569,7 +1544,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc0';
+const EXPERIMENTAL_BUILD = 'adr-rc0-opening';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;

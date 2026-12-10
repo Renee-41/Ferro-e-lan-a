@@ -15,7 +15,7 @@
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/style.css?v=adr-opening">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
 <link rel="stylesheet" href="./css/overhaul-v1-fixes.css?v=original-intro-20260910">
 <link rel="stylesheet" href="./css/game-release.css?v=1.0">
@@ -29,7 +29,6 @@
 <canvas id="intro-canvas"></canvas>
 
 <div id="intro-preshow">
-  <div id="intro-splash-text"></div>
   <div id="intro-sound-hint">🔇 Toque em qualquer lugar pra ativar o som</div>
   <div id="intro-volume-control">
     🎵 <input type="range" id="intro-volume-slider" min="0" max="100" value="70">
@@ -45,9 +44,12 @@
     <span class="intro-amp">&amp;</span>
     <span class="intro-word" id="intro-word2">LANÇA</span>
   </div>
-  <div id="intro-subtitle">um tático hexagonal</div>
-  <div id="intro-crack"></div>
-  <button id="intro-press-start-btn">PRESS START</button>
+  <div id="intro-crack" aria-hidden="true"><div class="intro-crack-edge"></div></div>
+  <div id="intro-impact" aria-hidden="true"></div>
+  <div id="intro-reveal">
+    <div id="intro-subtitle" hidden>ALÉM DA RACHADURA</div>
+    <button type="button" id="intro-press-start-btn" disabled>PRESS START</button>
+  </div>
 </div>
 
 <div id="top-utility-bar">
@@ -666,7 +668,7 @@
 
 <audio id="battle-music" preload="none" src="./assets/audio/smoldering-resolve.m4a"></audio>
 <script src="./js/save-compat.js?v=adr-rc0"></script>
-<script src="./js/game.js?v=adr-rc0"></script>
+<script src="./js/game.js?v=adr-opening"></script>
 <script src="./js/game-version.js?v=1.0" data-version-url="./version.json"></script>
 <script src="./js/camera-controls.js?v=adr-rc0"></script>
 <script src="./js/arena-scene.js"></script>
