@@ -14,3 +14,17 @@
 - **Kairo.** Até três hexágonos, cancela Lança, Perfuração, Rajada, Congelamento ou Cura no golpe que completaria o ciclo. Cura só é elegível com outro aliado ferido. O ciclo é consumido e o golpe básico é mantido. Recarga de 6,5 segundos. Chefes e portadores de passivas emprestadas ficam fora dessa interrupção.
 
 Todos os parâmetros deste documento são provisórios. A comparação de balanceamento deve usar a campanha experimental, sem os preparos do laboratório.
+
+## QA-11
+
+A reserva do Domínio é de três capturas por onda. Ferrha só aumenta o contador legado. O cronômetro de ação do duelo volta para a unidade ao sair do domínio. Durante o duelo, reforços ainda podem entrar dentro do limite, mas o desfecho da onda aguarda o retorno dos duelistas.
+
+- `?stackLab=ima&fixture=domain&cap=6` e `?stackLab=imaSolo&fixture=domain&cap=6`: o teste restringe ataques normais e põe pelo menos quatro alvos perto da Ímã. Procure os usos restantes 2, 1 e 0 no Registro e repita a 2×. O cenário dá ataque alto à Ímã para garantir a conclusão dos duelos e não serve para avaliar balanceamento.
+- `?stackLab=nyx`: após abate, confira avanço de um passo legal até um alvo acessível em raio quatro, menor proporção de HP primeiro. O próximo golpe recebe 35% de dano adicional. Intervalo experimental de 1,8 s.
+- `?stackLab=pyra`: ataques renovam três segundos de combustão. Cada tick usa 18% do ATK e a explosão por morte usa 45%. Mortes causadas pela explosão não disparam outra explosão imediatamente.
+- `?stackLab=zeph`: até quatro passos com um disparo por passo, mantendo ou aumentando a distância sem sair do alcance. Disparo em movimento usa 20% de velocidade adicional. Recuperação de uma carga por 1,2 s parada após intervalo de 1,8 s.
+- `?stackLab=raio`: golpe final usa multiplicador 5×. Ao concluir o combo, Raio recupera até 60% do HP máximo e entra por cinco segundos em recuperação vulnerável, sem ações.
+- `?stackLab=voltra`: o puxão dos pulsos e da onda final considera até cinco hexágonos. Dano e controle da onda mantêm o escopo anterior.
+- `?stackLab=vulkan`, `?stackLab=nymara`, `?stackLab=kairo` e `?stackLab=combined`: confira equipamentos elegíveis, perda de controles sem alterar o relógio básico e consumo de carga interrompida. Em relatórios, `stackEvents` guarda até 200 eventos por onda ou encontro de Ruptura, separados dos totais.
+
+Valores de Nyx, Pyra, Zeph e Raio são experimentais. O máximo de três capturas e o alcance de cinco do puxão são regras aprovadas.
