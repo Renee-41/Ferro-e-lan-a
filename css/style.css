@@ -387,6 +387,13 @@
     display:flex; align-items:center; justify-content:center;
     overflow:hidden;
   }
+  #intro-splash-text{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    text-align:center; padding:0 40px; z-index:3; pointer-events:none;
+    font-family:'Cambria',serif; font-size:22px; color:#c9c2b4; letter-spacing:1px;
+    opacity:0; transition:opacity 1.1s ease;
+  }
+  #intro-preshow.intro-reduced-motion #intro-splash-text{ transition:none; }
   #intro-canvas{
     position:fixed; inset:0; z-index:8000; pointer-events:none;
     background:#0a0807;
@@ -579,15 +586,6 @@
     #intro-reveal{ top:calc(50% + 1.6rem); }
     #intro-screen #intro-press-start-btn{ margin-top:8px; padding-block:8px; }
   }
-  #intro-screen #intro-skip-btn{
-    min-height:44px; min-width:66px; opacity:1; color:#e6c6a6;
-    background:rgba(22,13,10,.78); border-color:rgba(230,171,118,.42);
-  }
-  #intro-screen.reveal-instant,
-  #intro-screen.reveal-instant #intro-impact,
-  #intro-screen.reveal-instant #intro-crack,
-  #intro-screen.reveal-instant #intro-subtitle,
-  #intro-screen.reveal-instant #intro-press-start-btn{ animation:none; transition:none; }
   #intro-screen.intro-reduced-motion,
   #intro-screen.intro-reduced-motion #intro-glow-wrap,
   #intro-screen.intro-reduced-motion #intro-glow,
