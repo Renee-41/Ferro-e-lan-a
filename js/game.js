@@ -4577,6 +4577,13 @@ function checkPortalTeleport(u){
 // BFS pathfinding: finds the first step from `start` toward a hex within `rangeNeeded`
 // of `goal`, routing around occupied tiles (so a hero won't just stand still behind an ally).
 function findPathStep(start, goal, rangeNeeded, occ){
+  if(!frameCaptureActive) return searchPathStep(start,goal,rangeNeeded,occ);
+  const startAt = performance.now();
+  try{ return searchPathStep(start,goal,rangeNeeded,occ); }
+  finally{ framePathMs += performance.now()-startAt; framePathCalls++; }
+}
+
+function searchPathStep(start, goal, rangeNeeded, occ){
   const startKey = hexKey(start);
   const visited = new Set([startKey]);
   const queue = [{h:start, first:null}];
@@ -5605,8 +5612,10 @@ function doAction(u){
   // pilares da Jedegar viram alvo de verdade — se tiver um por perto, tem uma chance boa
   // de atacar ele em vez do inimigo normal, senão eles nunca eram destruídos na prática.
   if(!u.isTentacle && Math.random() < 0.35 && tryAttackNearbyStructure(u)) return;
+  const targetStart = frameCaptureActive ? performance.now() : 0;
   const original = u.isTentacle ? getTentacleTarget(u) : nearestEnemy(u);
   const target = chooseStanceTarget(u, original);
+  if(frameCaptureActive){ frameTargetMs += performance.now()-targetStart; frameTargetCalls++; }
   if(!target){
     tryAttackNearbyStructure(u);
     return;
@@ -7313,6 +7322,8 @@ function startBattleLoopIfNeeded(){
 const frameProfile = new URLSearchParams(location.search).get('profile')==='1' ? [] : null;
 let frameSampleIndex = 0;
 let frameCaptureActive = false;
+let framePathMs = 0, framePathCalls = 0, frameTargetMs = 0, frameTargetCalls = 0;
+const skipHiddenArena = invasionQaParams.get('renderHidden')==='0';
 if(frameProfile){
   window.FerroFrameProfile = {
     snapshot:()=>frameProfile.slice(),
@@ -7329,7 +7340,7 @@ if(frameProfile){
     const intervals = column('frameIntervalMs').filter(value=>value>0);
     const percentile = p=>intervals[Math.max(0,Math.ceil(p*intervals.length)-1)] ?? null;
     const averageMs = mean(intervals);
-    const means = Object.fromEntries(['workMs','simulationAndCameraMs','animationsMs','embersMs','comboMs','renderMs','activeUnits','floatingTexts','castEffects','arenaNodes']
+    const means = Object.fromEntries(['workMs','simulationAndCameraMs','animationsMs','embersMs','comboMs','renderMs','pathMs','pathCalls','targetMs','targetCalls','arenaRedraws','activeUnits','floatingTexts','castEffects','arenaNodes']
       .map(key=>[key,mean(column(key))]));
     return {build:EXPERIMENTAL_BUILD, browser:navigator.userAgent, samples:frames.length,
       fps:averageMs ? 1000/averageMs : null, averageMs, medianMs:percentile(.5), p95Ms:percentile(.95), p99Ms:percentile(.99), means, frames};
@@ -7359,6 +7370,8 @@ function loop(ts){
   frameCount++; fpsTimer += rawDt;
   if(fpsTimer >= 1000){ document.getElementById('fps').textContent = 'FPS: '+frameCount; frameCount=0; fpsTimer=0; }
   const frameStart = frameCaptureActive ? performance.now() : 0;
+  if(frameCaptureActive) framePathMs = framePathCalls = frameTargetMs = frameTargetCalls = 0;
+  const shouldRenderArena = !skipHiddenArena || battleActive || document.getElementById('screen-battle').classList.contains('active');
   updateDramaticCheck();
   updateCamera(rawDt);
   const dt = dramaticActive ? rawDt*0.4 : rawDt; // câmera lenta discreta no momento dramático
@@ -7371,7 +7384,7 @@ function loop(ts){
     updateAnimations(dt);
     updateEmberEvents();
     updateComboState();
-    renderFrame();
+    if(shouldRenderArena) renderFrame();
   } else {
     const animationStart = performance.now();
     updateAnimations(dt);
@@ -7380,7 +7393,7 @@ function loop(ts){
     const comboStart = performance.now();
     updateComboState();
     const renderStart = performance.now();
-    renderFrame();
+    if(shouldRenderArena) renderFrame();
     const end = performance.now();
     frameProfile[frameSampleIndex++ % 600] = {
       wave, phase:battleActive?'battle':document.querySelector('.screen.active')?.id,
@@ -7389,6 +7402,8 @@ function loop(ts){
       simulationAndCameraMs:animationStart-frameStart,
       animationsMs:emberStart-animationStart, embersMs:comboStart-emberStart,
       comboMs:renderStart-comboStart, renderMs:end-renderStart,
+      pathMs:framePathMs,pathCalls:framePathCalls,targetMs:frameTargetMs,targetCalls:frameTargetCalls,
+      arenaRedraws:Number(shouldRenderArena),
       activeUnits:units.reduce((count, unit)=>count+Number(unit.alive),0),
       floatingTexts:floatingTexts.length, castEffects:castEffects.length,
       arenaNodes:svg.childElementCount
