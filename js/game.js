@@ -8019,3 +8019,35 @@ function loop(ts){
   }
   requestAnimationFrame(loop);
 }
+
+// Explicitly launched by QA. Never starts a fixture on refresh.
+if(transitionQa){
+  const transitionButton = document.createElement('button');
+  transitionButton.className = 'ghost-btn';
+  transitionButton.textContent = 'QA · Testar ondas 5 → 6 → 7';
+  transitionButton.addEventListener('click', ()=>{
+    if(inMatch || battleActive || waveAssemblyPending) return;
+    if(loadGameSnapshot()){
+      showAppToast('Já existe uma preparação de QA. Use Continuar partida.');
+      return;
+    }
+    const progress = {
+      frosk:{level:5,stars:2,copies:0,xp:0,itemIds:[],stance:'aggressive'},
+      ferrha:{level:5,stars:2,copies:0,xp:0,itemIds:[]},
+      voss:{level:5,stars:2,copies:0,xp:0,itemIds:[]}
+    };
+    const snapshot = {
+      wave:5,lastWonWave:4,teamP1:Object.keys(progress),owned:progress,
+      coins:74,itemInventory:{},currentStarterChamp:'frosk',currentEnemyCount:2
+    };
+    try{ localStorage.setItem(PREP_SAVE_KEY,JSON.stringify(snapshot)); }
+    catch(error){
+      console.error('Falha ao gravar preparação de QA',error);
+      showAppToast('Não foi possível gravar a preparação de QA.');
+      return;
+    }
+    refreshContinueCard();
+    resumeSavedGame();
+  });
+  document.getElementById('mode-continue').after(transitionButton);
+}
