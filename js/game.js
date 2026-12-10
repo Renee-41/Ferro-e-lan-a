@@ -2836,6 +2836,7 @@ function resetMatchProgression(){
 }
 
 const STACK_LAB_TEAMS = {
+  voltra:['voltra','ferrha','voss'],
   raio:['raio','ferrha','voss'],
   zeph:['zeph','ferrha','voss'],
   pyra:['pyra','ferrha','voss'],
@@ -5514,7 +5515,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
         setTimeout(()=>{
           if(!target.alive || !target.voltraDetonating) return;
           const enemiesNow = units.filter(o=>o.alive && o.team!==target.team);
-          enemiesNow.forEach(o=>pullAdjacent(target, o));
+          enemiesNow.forEach(o=>{ if(canVoltraPull(target,o)) pullAdjacent(target,o); });
           spawnShrinkingRing(target.rx, target.ry, size, '#f5e663');
           triggerScreenShake(3+i, 150);
         }, i*1000);
@@ -5656,6 +5657,10 @@ function applyElectricChain(u, target, visited, fromX, fromY){
 // Onda de choque da Voltra: dispara quando ELA MESMA morre durante a própria Sobrecarga —
 // puxa todo inimigo pra perto de onde ela caiu, paralisa todo mundo por 5s, com dano que escala
 // conforme quantos inimigos estavam eletrificados/por perto.
+function canVoltraPull(voltra,target){
+  return !stacksEnabled || voltra.champId!=='voltra' || voltra.team!=='player' || hexDistance(voltra,target)<=5;
+}
+
 function triggerElectricShockwave(voltra, deadUnit){
   const now = performance.now();
   const chainedCount = units.filter(o=>o.alive && o.team!==voltra.team && o.electroSlowUntil && now<o.electroSlowUntil).length;
@@ -5666,7 +5671,7 @@ function triggerElectricShockwave(voltra, deadUnit){
   const hadTargets = targets.length>0;
   const shockSource = {element:'eletrico', team:voltra.team, champId:voltra.champId, name:voltra.name};
   targets.forEach(o=>{
-    pullAdjacent(voltra, o);
+    if(canVoltraPull(voltra,o)) pullAdjacent(voltra, o);
     applyCC(o, 5000, 'eletrico');
     applyDamage(shockSource, o, shockDmg, '⚡ONDA', true);
   });
@@ -5675,7 +5680,7 @@ function triggerElectricShockwave(voltra, deadUnit){
   spawnFloatText(deadUnit.rx, deadUnit.ry-40, 'ONDA DE CHOQUE!', '#f5e663');
   spawnShockwaveRing(deadUnit.rx, deadUnit.ry, 520, '#f5e663', 0);
   spawnShockwaveRing(deadUnit.rx, deadUnit.ry, 520, '#fff2a8', 120);
-  log(`${voltra.name} morre em Sobrecarga e detona uma onda de choque — puxa e paraliza todos os inimigos por 5s!`, 'hl');
+  log(`${voltra.name} morre em Sobrecarga e detona uma onda de choque${stacksEnabled && voltra.team==='player' ? ' — puxa inimigos até cinco hexágonos e paralisa o lado inimigo por 5s!' : ' — puxa e paraliza todos os inimigos por 5s!'}`, 'hl');
   triggerScreenShake(10, 320);
   if(mode==='pve' && isWipe){
     triggerFinisherSequence(voltra, ()=>{ checkVictory(); });
