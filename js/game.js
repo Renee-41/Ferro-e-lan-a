@@ -4469,12 +4469,7 @@ function saveGameSnapshot(){
 function loadGameSnapshot(){
   try{
     if(invasionQaEnabled) return null;
-    const raw = localStorage.getItem(PREP_SAVE_KEY);
-    const snap = raw ? JSON.parse(raw) : null;
-    return snap && Number.isInteger(snap.wave) && snap.wave===snap.lastWonWave+1
-      && Array.isArray(snap.teamP1) && snap.teamP1.length>0
-      && snap.teamP1.every(id=>CHAMPION_CATALOG[id] && snap.owned?.[id])
-      && Number.isFinite(snap.coins) && snap.itemInventory ? snap : null;
+    return window.FerroSaveCompat.decode(localStorage.getItem(PREP_SAVE_KEY),CHAMPION_CATALOG);
   }catch(e){ return null; }
 }
 
@@ -4500,6 +4495,11 @@ function refreshContinueCard(){
 function resumeSavedGame(){
   const snap = loadGameSnapshot();
   if(!snap) return;
+  const equipment = [...Object.keys(snap.itemInventory),...Object.values(snap.owned).flatMap(progress=>progress.itemIds.filter(Boolean))];
+  if(equipment.some(id=>!Object.hasOwn(ITEM_CATALOG,id))){
+    showAppToast('Esta preparação usa equipamentos indisponíveis. O save foi mantido.',7000);
+    return;
+  }
   if(typeof window.stopIntroMusic === 'function') window.stopIntroMusic();
   mode = 'pve'; testMode = false; TEAM_MAX = 3;
   wave = snap.wave;
