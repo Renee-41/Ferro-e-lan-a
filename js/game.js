@@ -5877,6 +5877,7 @@ function doAction(u){
       dmg = Math.round(dmg*(1 + missingFrac*1.2));
     }
 
+    const baseImpactDamage = dmg;
     if(u.predatoryBonus){ dmg = Math.round(dmg*1.35); u.predatoryBonus = false; }
     if(tryKairoInterrupt(u)){ applyDamage(u,target,dmg); return; }
 
@@ -5895,7 +5896,7 @@ function doAction(u){
       if(u.hitCount%3===0){
         recordEnemySpecial(u);
         applyDamage(u,target,dmg,'⚡'); spawnCastEffect(u.rx,u.ry,u.color);
-        if(target.alive) applyDamage(u,target,dmg,'⚡');
+        if(target.alive) applyDamage(u,target,baseImpactDamage,'⚡');
         spawnCastEffect(target.rx,target.ry,u.color);
         return;
       }
