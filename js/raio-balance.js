@@ -7,7 +7,7 @@
 
   try{
     if(typeof CHAMPION_CATALOG!=='undefined' && CHAMPION_CATALOG.raio){
-      CHAMPION_CATALOG.raio.desc='Combo Relâmpago: a exigência de golpes acompanha o ritmo da run (5 no começo, 4 no midgame e 3 no late game). Se o alvo morrer durante o combo, há 30% de chance de Raio continuar em outro inimigo; caso contrário, o combo termina.';
+      CHAMPION_CATALOG.raio.desc=stacksEnabled ? 'Experimental · Imune durante o Combo Relâmpago. Multiplicador final de 5×. Ao entrar em Sobrecarga, recupera até 60% do HP máximo e fica vulnerável, sem ações normais, por cinco segundos.' : 'Combo Relâmpago: a exigência de golpes acompanha o ritmo da run (5 no começo, 4 no midgame e 3 no late game). Se o alvo morrer durante o combo, há 30% de chance de Raio continuar em outro inimigo; caso contrário, o combo termina.';
     }
   }catch(_){ }
 

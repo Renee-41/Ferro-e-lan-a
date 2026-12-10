@@ -708,7 +708,15 @@ const CHAMPION_CATALOG = {
   voltra:{name:'Voltra',element:'eletrico',role:'Tecelã de Correntes',cost:135,hp:110,atk:16,range:3,speed:1,special:null,desc:'Corrente Elétrica: cada ataque eletrifica o alvo, reduzindo a velocidade dele com base no seu ataque — e se outro inimigo estiver a até 3 blocos, o efeito se propaga pra ele também (25% mais fraco a cada salto). Reação em Cadeia: cada inimigo tocado pela corrente dá 1 carga; ao acumular 10, ela entra em Sobrecarga por 5s. Se ela morrer durante esse período, fica imune por 4s carregando energia ao máximo antes de explodir numa onda de choque que atinge a arena inteira — puxa todo inimigo pra perto de onde ela caiu, paralisa todos por 5s e causa dano extra (mais forte quanto mais inimigos estiverem eletrificados/por perto).'},
 };
 
-if(stacksEnabled) CHAMPION_CATALOG.vulkan = {name:'Vulkan',element:'metal',role:'Suporte · Ferreiro de Guerra',cost:90,hp:155,atk:10,range:1,speed:0.9,desc:'Experimental · Têmpera reforça por seis segundos os bônus de ataque, velocidade e defesa dos equipamentos de um aliado próximo.'};
+if(stacksEnabled) CHAMPION_CATALOG.vulkan = {name:'Vulkan',element:'metal',role:'Suporte · Ferreiro de Guerra',cost:90,hp:155,atk:10,range:1,speed:0.9,desc:'Experimental · Têmpera reforça em 25% os bônus de ataque, velocidade e defesa do equipamento de um aliado em até três hexágonos. Duração e recarga de seis segundos.'};
+
+if(stacksEnabled){
+  CHAMPION_CATALOG.nyx.desc = 'Instinto Predatório: após um abate, avança um passo em direção ao inimigo elegível com menor percentual de HP em até quatro hexágonos. Somente o próximo impacto recebe +35% de dano, inclusive em Rajada. Intervalo de 1,8 segundo.';
+  CHAMPION_CATALOG.pyra.desc = 'Combustão: ataques diretos queimam por três segundos. ' +
+    (combustionSplash ? 'Nesta variante, a Explosão nativa também aplica ou renova a queimadura no alvo secundário adjacente. ' : 'A Explosão nativa atinge um alvo secundário adjacente a cada três ataques. ') +
+    'A explosão por morte de um alvo em Combustão não propaga queimaduras.';
+  CHAMPION_CATALOG.voltra.desc = 'Atiradora elétrica. O puxão magnético alcança inimigos em até cinco hexágonos. Esse limite é do puxão, com regras próprias para dano e controle.';
+}
 
 function updateTemper(unit,dt){
   if(unit.temper){
@@ -744,7 +752,7 @@ function updateTemper(unit,dt){
   }
 }
 
-if(stacksEnabled) CHAMPION_CATALOG.nymara = {name:'Nymara',element:'agua',role:'Suporte · Purificadora',cost:90,hp:135,atk:8,range:2,speed:0.9,desc:'Experimental · Maré Serena purifica controles elegíveis de um aliado próximo e reduz pela metade novos atrasos de ação por quatro segundos.'};
+if(stacksEnabled) CHAMPION_CATALOG.nymara = {name:'Nymara',element:'agua',role:'Suporte · Purificadora',cost:90,hp:135,atk:8,range:2,speed:0.9,desc:'Experimental · Maré Serena purifica controles elegíveis em até três hexágonos e reduz pela metade novos atrasos de ação por quatro segundos. Recarga de seis segundos.'};
 
 function useSereneTide(unit,dt,now){
   if(unit.champId!=='nymara') return;
@@ -769,7 +777,7 @@ function useSereneTide(unit,dt,now){
   spawnCastEffect(target.rx,target.ry,'#83e2f0');
 }
 
-if(stacksEnabled) CHAMPION_CATALOG.kairo = {name:'Kairo',element:'eletrico',role:'Lutador · Duelista',cost:100,hp:165,atk:14,range:1,speed:1.1,desc:'Experimental · Interrompe o próximo golpe especial elegível de um inimigo próximo. O golpe comum ainda acontece.'};
+if(stacksEnabled) CHAMPION_CATALOG.kairo = {name:'Kairo',element:'eletrico',role:'Lutador · Duelista',cost:100,hp:165,atk:14,range:1,speed:1.1,desc:'Experimental · Interrompe a próxima especial elegível em até três hexágonos. O golpe comum ainda acontece. Recarga de 6,5 segundos.'};
 
 function tryKairoInterrupt(caster){
   if(!stacksEnabled || caster.team!=='enemy' || caster.isBoss || caster.borrowedChampPower ||
@@ -7348,9 +7356,16 @@ function renderFrame(){
     g.appendChild(fill);
 
     if(stacksEnabled && u.champId==='zeph' && u.team==='player'){
-      const stamina = document.createElementNS('http://www.w3.org/2000/svg','rect');
-      for(const [key,value] of Object.entries({x:drawX-barW/2,y:drawY+barYOffset+barH+6,width:barW*(u.stamina??4)/4,height:2,fill:'#77d8a0'})) stamina.setAttribute(key,value);
-      g.appendChild(stamina);
+      const staminaBar = document.createElementNS('http://www.w3.org/2000/svg','g');
+      const staminaLabel = document.createElementNS('http://www.w3.org/2000/svg','title');
+      staminaLabel.textContent = `Estamina: ${(u.stamina??4).toFixed(1)} / 4`;
+      staminaBar.appendChild(staminaLabel);
+      for(const [width, fill] of [[barW,'#172837'],[barW*(u.stamina??4)/4,'#75ddff']]){
+        const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        for(const [key,value] of Object.entries({x:drawX-barW/2,y:drawY+barYOffset+barH+8,width,height:3,rx:1,fill})) rect.setAttribute(key,value);
+        staminaBar.appendChild(rect);
+      }
+      g.appendChild(staminaBar);
     }
     const manaThresh = SPECIAL_CHARGE_THRESHOLD[u.special];
     if(manaThresh){
