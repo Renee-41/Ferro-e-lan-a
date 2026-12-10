@@ -165,7 +165,7 @@
     ['qa-visual-alignment','js/qa-visual-alignment.js?v=qa-visual-alignment-1'],
     ['starter-ui-polish','js/starter-ui-polish.js?v=starter-ui-polish-1'],
     ['qa-ux','js/qa-ux.js?v=1.0'],
-    ['qa-run-flow','js/qa-run-flow.js?v=qa-run-flow-1'],
+    ['qa-run-flow','js/qa-run-flow.js?v=qa-run-flow-rc0'],
     ['character-interactions','js/character-interactions.js?v=character-interactions-1'],
     ['ui-control-placement','js/ui-control-placement.js?v=ui-control-placement-1'],
     ['qa-patchnotes','js/qa-patchnotes.js?v=1.0'],

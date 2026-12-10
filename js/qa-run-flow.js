@@ -3,7 +3,7 @@
   if(window.__ferroQaRunFlowV1) return;
   window.__ferroQaRunFlowV1=true;
 
-  const AUTO_KEY='ferroLancaQaAutoRounds';
+  const AUTO_KEY=window.FerroDistribution==='candidate' ? 'ferroLancaAutoRoundsReleaseCandidate' : 'ferroLancaQaAutoRounds';
   const arena=document.getElementById('arena');
   const wrap=arena&&arena.closest('.arena-wrap');
   let autoRounds=false;
