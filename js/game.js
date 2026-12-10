@@ -756,6 +756,24 @@ function useSereneTide(unit,dt,now){
   spawnCastEffect(target.rx,target.ry,'#83e2f0');
 }
 
+if(stacksEnabled) CHAMPION_CATALOG.kairo = {name:'Kairo',element:'eletrico',role:'Lutador · Duelista',cost:100,hp:165,atk:14,range:1,speed:1.1,desc:'Experimental · Interrompe o próximo golpe especial elegível de um inimigo próximo. O golpe comum ainda acontece.'};
+
+function tryKairoInterrupt(caster){
+  if(!stacksEnabled || caster.team!=='enemy' || caster.isBoss || caster.borrowedChampPower ||
+    !Object.hasOwn(ENEMY_CYCLIC_SPECIALS,caster.special)) return false;
+  const threshold = SPECIAL_CHARGE_THRESHOLD[caster.special];
+  if((caster.hitCount+1)%threshold!==0) return false;
+  if(caster.special==='cura' && !units.some(unit=>unit.alive && unit!==caster && unit.team===caster.team && unit.hp<unit.maxhp)) return false;
+  const kairo = units.find(unit=>unit.alive && unit.team!==caster.team && unit.champId==='kairo' &&
+    !(unit.interruptCooldown>0) && !unit.negativeControls?.length && hexDistance(unit,caster)<=3);
+  if(!kairo) return false;
+  caster.hitCount++;
+  kairo.interruptCooldown = 6500;
+  log(`Kairo interrompe ${ENEMY_CYCLIC_SPECIALS[caster.special].name} de ${caster.name}.`,'hl');
+  spawnCastEffect(caster.rx,caster.ry,'#f4dd77');
+  return true;
+}
+
 const ITEM_CATALOG = {
   luneta:{name:'Luneta de Longo Alcance', kind:'longa distância', cost:60, desc:'+1 de alcance e +15% de dano — só faz efeito em Stack Users de alcance 2+.', effect:{range:1, atkPct:0.15, appliesTo:'ranged'}},
   mira:{name:'Mira Telescópica', kind:'longa distância', cost:65, desc:'+20% de velocidade de ataque — só faz efeito em Stack Users de alcance 2+.', effect:{speedPct:0.20, appliesTo:'ranged'}},
@@ -5731,6 +5749,8 @@ function doAction(u){
       dmg = Math.round(dmg*(1 + missingFrac*1.2));
     }
 
+    if(tryKairoInterrupt(u)){ applyDamage(u,target,dmg); return; }
+
     if(u.special==='lanca'){
       u.hitCount++;
       if(u.hitCount%3===0){ recordEnemySpecial(u); dmg=Math.round(dmg*1.8); applyDamage(u,target,dmg,'⚔'); spawnCastEffect(target.rx,target.ry,u.color); triggerScreenShake(5,150); return; }
@@ -6155,7 +6175,11 @@ function updateBattleLogic(dt){
       u.emberCooldown -= dt;
       if(u.emberCooldown <= 0) triggerEmberItem(u);
     }
-    if(stacksEnabled){ updateTemper(u,dt); useSereneTide(u,dt,now); }
+    if(stacksEnabled){
+      updateTemper(u,dt);
+      useSereneTide(u,dt,now);
+      if(u.interruptCooldown>0) u.interruptCooldown -= dt;
+    }
     const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
     u.actionTimer -= actionDt;
     if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
