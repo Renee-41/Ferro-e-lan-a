@@ -4911,7 +4911,9 @@ function finishRaioCombo(u, now){
     u.overloadRecovery = 5000;
     const before = u.hp;
     u.hp = Math.min(u.maxhp,u.hp+Math.round(u.maxhp*.6));
-    recordStackEvent('raio-overload',{heal:u.hp-before,durationMs:5000});
+    const heal = u.hp - before;
+    window.FerroSupportStats?.recordHeal(u,u,heal);
+    recordStackEvent('raio-overload',{heal,durationMs:5000});
     log('Raio entra em Sobrecarga e fica vulnerável por 5 segundos.','hl');
     spawnCastEffect(u.rx,u.ry,'#f5e663');
     return;
