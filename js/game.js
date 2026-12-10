@@ -4008,7 +4008,15 @@ function enemySpecialReport(planned){
   };
 }
 
-function randomEnemyWave(waveNum){
+// Experimental schedule. Boss and disciple waves keep the regular generator.
+function campaignInvasion(waveNum){
+  if(!unifiedCampaign || invasionQaEnabled || isBossWave || waveNum<6 || waveNum%5!==1) return null;
+  if(waveNum<16) return {total:6,cap:3};
+  if(waveNum<31) return {total:10,cap:4};
+  return {total:14,cap:6};
+}
+
+function randomEnemyWave(waveNum, invasionPlan=null){
   const keys = Object.keys(ENEMY_CATALOG).filter(k=>k!=='eco_rachadura'); // exclusivo da onda 60, nunca sorteado à toa
   let count, boostThisWave;
   lastWaveEvent = 'none';
@@ -4092,7 +4100,7 @@ function randomEnemyWave(waveNum){
   }
 
   const picks = [];
-  for(let i=0;i<count;i++) picks.push(keys[Math.floor(Math.random()*keys.length)]);
+  for(let i=0;i<(invasionPlan?.total ?? count);i++) picks.push(keys[Math.floor(Math.random()*keys.length)]);
   const boostIndex = boostThisWave ? Math.floor(Math.random()*picks.length) : -1;
   const starChance = waveNum<=4 ? 0 : (waveNum>30 ? 0.55 : (waveNum>15 ? 0.35 : 0.20));
   const starRollIndex = Math.random()<starChance ? Math.floor(Math.random()*picks.length) : -1;
@@ -4169,7 +4177,7 @@ function startPveRun(){
   logHistory = [];
   startNewWaveLog(1);
   invasion = null;
-  if(invasionQaEnabled || unifiedCampaign){
+  if(invasionQaEnabled){
     const keys = enemySpecialsEnabled || invasionFixture || stackLab ? ['ktul','sylv'] : ['ktul'];
     const plan = Array.from({length:50},(_,index)=>{
       const key = keys[index%keys.length];
@@ -4177,7 +4185,7 @@ function startPveRun(){
     });
     const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
     const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
-    invasion = {total:plan.length,spawned:0,cap:unifiedCampaign ? 6 : invasionQaCap,plan:planEnemySpecials(plan,unifiedCampaign ? wave : distributionWave,enemySpecialsEnabled || !!stackLab)};
+    invasion = {total:plan.length,spawned:0,cap:invasionQaCap,plan:planEnemySpecials(plan,distributionWave,enemySpecialsEnabled || !!stackLab)};
     if(enemySpecialsEnabled && (invasionFixture==='heal' || invasionFixture==='heal-full')){
       const assigned = plan.find(pick=>pick.experimentalSpecial);
       if(assigned && assigned!==plan[0]){
@@ -6566,9 +6574,13 @@ function fillInvasion(){
     const pick = invasion.plan[invasion.spawned];
     const key = pick.key;
     const enemy = makeUnit('invasion-'+invasion.spawned,'enemy',key,ENEMY_CATALOG[key],1,slot.q,slot.r);
-    enemy.hp = enemy.maxhp = 30;
-    enemy.atk = 1;
-    enemy.special = null;
+    enemy.hp = enemy.maxhp = invasion.campaign ? pick.scaled.hp : 30;
+    enemy.atk = invasion.campaign ? pick.scaled.atk : 1;
+    enemy.special = invasion.campaign ? pick.scaled.special : null;
+    if(invasion.campaign){
+      enemy.stars = pick.scaled.stars || 1;
+      enemy.borrowedChampPower = pick.borrowedChampPower || null;
+    }
     applyEnemySpecialPlan(enemy,pick);
     if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain' && !invasion.rupture){
       enemy.hp = enemy.maxhp = 5;
@@ -6958,10 +6970,18 @@ function startNextNormalWave(){
     document.getElementById('suggestion-popup').classList.remove('show');
     bossCountedThisWave = false;
     interactionFiredThisRound = false;
-    const wavePicks = randomEnemyWave(wave);
+    const invasionConfig = campaignInvasion(wave);
+    const wavePicks = randomEnemyWave(wave,invasionConfig);
     startNewWaveLog(wave);
-    buildTeams(teamP1, wavePicks.map(w=>w.key), false);
-    applyTempEnemyStats(wavePicks);
+    if(invasionConfig){
+      buildTeams(teamP1, [], false);
+      invasion = {...invasionConfig,campaign:true,spawned:0,plan:wavePicks};
+      fillInvasion();
+      log(`Invasão: ${invasion.total} inimigos · até ${invasion.cap} simultâneos.`, 'sys');
+    } else {
+      buildTeams(teamP1, wavePicks.map(w=>w.key), false);
+      applyTempEnemyStats(wavePicks);
+    }
     spawnCorruptedCreatures(wave);
     // full heal happens naturally since buildTeams recreates units at max hp
     document.getElementById('banner').style.display='none';
