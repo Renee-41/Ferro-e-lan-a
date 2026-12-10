@@ -1173,6 +1173,8 @@ function buildMyTeamSnapshot(){
     return { champId, name:def.name, element:def.element, level:prog.level||1, stars:prog.stars||1, items:itemNames };
   }).filter(Boolean);
 }
+// The experimental and candidate packages never submit to the production board.
+const leaderboardWritesEnabled = false;
 // Local outbox: only results explicitly approved by the player are queued.
 const PENDING_RECORDS_KEY = experimentalStorageKey('ferroLancaExperimentalPendingRecordsV1');
 let pendingRecords = [];
@@ -1185,6 +1187,7 @@ function persistPendingRecords(){
   catch(e){ console.warn('Não foi possível persistir os recordes pendentes.',e); return false; }
 }
 function queueMyResult(){
+  if(!leaderboardWritesEnabled) throw new Error('Publicação desativada neste build.');
   const team = buildMyTeamSnapshot();
   if(!team.length) throw new Error('Nenhum Stack User para publicar.');
   let playerName = 'Anônimo';
@@ -1205,6 +1208,7 @@ function queueMyResult(){
 }
 const recordWrites = new Map();
 function postMyResult(record){
+  if(!leaderboardWritesEnabled) return Promise.reject(new Error('Publicação desativada neste build.'));
   if(recordWrites.has(record.id)) return recordWrites.get(record.id);
   const work = (async ()=>{
     if(!window.__lb?.ready) throw new Error('Placar indisponível: conexão com Firebase não iniciada.');
@@ -1243,7 +1247,7 @@ function renderPendingRecordsControl(){
     btn.style.marginBottom='10px';
     status.insertAdjacentElement('afterend',btn);
   }
-  btn.hidden = pendingRecords.length===0;
+  btn.hidden = !leaderboardWritesEnabled || pendingRecords.length===0;
   btn.textContent = 'Tentar publicar recordes pendentes ('+pendingRecords.length+')';
   btn.onclick = async ()=>{
     btn.disabled=true;
@@ -1267,7 +1271,7 @@ function formatLeaderboardDate(timestamp){
   }catch(e){return 'Data de publicação indisponível';}
 }
 async function likeEntry(entryId, btnEl){
-  if(!window.__lb || !window.__lb.ready) return;
+  if(!leaderboardWritesEnabled || !window.__lb?.ready) return;
   const liked = getLikedEntries();
   if(liked.has(entryId)) return; // já curtiu antes nesse navegador
   btnEl.disabled = true;
@@ -1365,7 +1369,7 @@ async function renderLeaderboard(){
           <div class="subtitle" style="margin-bottom:8px;">Publicado em: ${formatLeaderboardDate(data.createdAt)}</div>
           ${(Array.isArray(data.badges) && data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${escapeLeaderboardText(data.badges.join(' '))}</div>` : ''}
           <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:10px;">${teamHtml}</div>
-          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}"  ${alreadyLiked || leaderboardFixture?'disabled':''}>
+          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}"  ${alreadyLiked || !leaderboardWritesEnabled || leaderboardFixture?'disabled':''}>
             ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${escapeLeaderboardText(data.likes||0)}</span>
           </button>
         </div>
