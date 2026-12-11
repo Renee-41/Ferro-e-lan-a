@@ -13,7 +13,7 @@
 <script src="./js/analytics.js"></script>
 <!-- Firebase (Firestore) — usado só pro Placar (leaderboard). Precisa de internet pra funcionar;
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-fix04">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
@@ -668,7 +668,7 @@
 
 <audio id="battle-music" preload="none" src="./assets/audio/smoldering-resolve.m4a"></audio>
 <script src="./js/save-compat.js?v=adr-rc2"></script>
-<script src="./js/game.js?v=adr-rc2-intro-fix04"></script>
+<script src="./js/game.js?v=adr-rc2-release-fix01"></script>
 <script src="./js/game-version.js?v=1.0" data-version-url="./version.json"></script>
 <script src="./js/camera-controls.js?v=adr-rc2"></script>
 <script src="./js/arena-scene.js"></script>

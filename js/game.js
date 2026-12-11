@@ -1580,10 +1580,10 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2-intro-fix04';
+const EXPERIMENTAL_BUILD = 'adr-rc2-release-fix01';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
-experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
+experimentalLabel.textContent = officialDistribution ? ' · Além da Rachadura' : ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
 buildLabel.after(experimentalLabel);
 buildLabel.closest('h1').nextElementSibling.textContent =
   'Contra Bot salva durante a preparação. Recarregar durante o combate encerra a tentativa.';
