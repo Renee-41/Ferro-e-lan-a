@@ -6046,6 +6046,7 @@ function renderFrame(){
     }
     const flashing = now < u.flashUntil;
     const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('data-unit-id',u.id);
 
     if(u.taunt){
       const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
@@ -6617,5 +6618,6 @@ function loop(ts){
   updateEmberEvents();
   updateComboState();
   renderFrame();
+  window.Arena3D?.frame(units);
   requestAnimationFrame(loop);
 }

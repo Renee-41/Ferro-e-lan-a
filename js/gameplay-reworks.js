@@ -44,7 +44,7 @@
       if(CHAMPION_CATALOG.ima){
         CHAMPION_CATALOG.ima.hp=125;
         CHAMPION_CATALOG.ima.atk=16;
-        CHAMPION_CATALOG.ima.desc='Lutadora de controle magnético. A cada 4 golpes puxa o alvo e repele os demais; o pulso agora também desacelera inimigos afetados. Ao lutar com Ferrha, ativa Vínculo Ferromagnético: ganha poder, velocidade, resistência e mais usos da magnetização, enquanto Ferrha recebe defesa adicional.';
+        CHAMPION_CATALOG.ima.desc=typeof stacksEnabled!=='undefined' && stacksEnabled ? 'Domínio Ferromagnético: até três duelos por onda. Ferrha mantém os bônus de HP, ataque, velocidade e defesa do Vínculo, sem aumentar os usos do Domínio.' : 'Lutadora de controle magnético. A cada 4 golpes puxa o alvo e repele os demais; o pulso agora também desacelera inimigos afetados. Ao lutar com Ferrha, ativa Vínculo Ferromagnético: ganha poder, velocidade, resistência e mais usos da magnetização, enquanto Ferrha recebe defesa adicional.';
       }
       if(CHAMPION_CATALOG.shecry){
         CHAMPION_CATALOG.shecry.desc='Quanto mais vida ainda tem, mais resistente fica. Quanto mais vida perde, mais rapidamente regenera vida, tentando se recompor enquanto permanece na linha de frente. Ao cair abaixo de 30% pela primeira vez, ainda ativa seu escudo e aura glacial.';

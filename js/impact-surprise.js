@@ -160,9 +160,10 @@
   try{
     if(typeof buildTeams==='function'){
       const baseBuildTeams = buildTeams;
-      buildTeams = function(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc2){
+      buildTeams = function(...args){
+        const [, , mode2p] = args;
         if(typeof mode!=='undefined' && mode==='pve' && !mode2p) showReveal();
-        return baseBuildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc2);
+        return baseBuildTeams.apply(this,args);
       };
     }
   }catch(_){ }
@@ -177,7 +178,8 @@
     if(typeof ENEMY_CATALOG!=='undefined') ENEMY_CATALOG[FORGE_BOSS_ID] = forgeBossDef;
     if(typeof randomEnemyWave==='function'){
       const baseRandomEnemyWave = randomEnemyWave;
-      randomEnemyWave = function(waveNum){
+      randomEnemyWave = function(...args){
+        const [waveNum] = args;
         if(typeof mode!=='undefined' && mode==='pve' && waveNum===15){
           if(typeof lastWaveEvent!=='undefined') lastWaveEvent = 'boss';
           const hpScale = typeof waveHpScale==='function' ? waveHpScale(waveNum) : 2.5;
@@ -189,7 +191,7 @@
         }
         const saved = (typeof ENEMY_CATALOG!=='undefined') ? ENEMY_CATALOG[FORGE_BOSS_ID] : null;
         if(saved) delete ENEMY_CATALOG[FORGE_BOSS_ID];
-        try{ return baseRandomEnemyWave(waveNum); }
+        try{ return baseRandomEnemyWave.apply(this,args); }
         finally{ if(saved) ENEMY_CATALOG[FORGE_BOSS_ID] = saved; }
       };
     }
