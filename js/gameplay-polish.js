@@ -164,11 +164,11 @@
     ['support-systems','js/support-systems.js?v=support-systems-1'],
     ['qa-visual-alignment','js/qa-visual-alignment.js?v=qa-visual-alignment-1'],
     ['starter-ui-polish','js/starter-ui-polish.js?v=starter-ui-polish-1'],
-    ['qa-ux','js/qa-ux.js?v=1.0'],
-    ['qa-run-flow','js/qa-run-flow.js?v=qa-run-flow-1'],
+    ['qa-ux','js/qa-ux.js?v=adr-rc2'],
+    ['qa-run-flow','js/qa-run-flow.js?v=qa-run-flow-rc2'],
     ['character-interactions','js/character-interactions.js?v=character-interactions-1'],
     ['ui-control-placement','js/ui-control-placement.js?v=ui-control-placement-1'],
-    ['qa-patchnotes','js/qa-patchnotes.js?v=1.0'],
+    ['qa-patchnotes','js/qa-patchnotes.js?v=adr-notas01'],
     ['cinematic-slow-patch','js/cinematic-slow-patch.js?v=cinematic-slow-1']
   ].forEach(([key,src])=>{
     if(document.querySelector(`script[data-ferro-module="${key}"]`)) return;

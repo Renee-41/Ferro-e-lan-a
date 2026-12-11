@@ -1,12 +1,44 @@
-const MUSIC_PREFERENCE = 'ferroLancaMusicEnabled';
-const EFFECTS_PREFERENCE = 'ferroLancaEffectsEnabled';
+const officialDistribution = window.FerroDistribution === 'official';
+const releaseCandidate = officialDistribution || window.FerroDistribution === 'candidate';
+const invasionQaParams = new URLSearchParams(releaseCandidate ? '' : location.search);
+const unifiedCampaign = releaseCandidate || invasionQaParams.get('campaign')==='unified';
+const stackLab = invasionQaParams.get('stackLab');
+const stacksEnabled = unifiedCampaign || !!stackLab || invasionQaParams.get('stacks')==='1';
+const combustionSplash = stacksEnabled && invasionQaParams.get('combustion')==='splash';
+const invasionQaEnabled = invasionQaParams.get('invasion')==='1' || !!stackLab;
+const invasionQaCap = Math.min(10, Math.max(2, Math.trunc(Number(invasionQaParams.get('cap'))) || 10));
+const invasionFixture = invasionQaEnabled ? invasionQaParams.get('fixture') : null;
+const transitionQa = unifiedCampaign && !invasionQaEnabled && invasionQaParams.get('transitionQA')==='1';
+let failNextWaveAssembly = transitionQa && invasionQaParams.get('failAssembly')==='1';
+const ruptureEnabled = !invasionQaEnabled && (unifiedCampaign || invasionQaParams.get('rupture')==='1');
+const ruptureFixture = ruptureEnabled ? invasionQaParams.get('ruptureFixture') : null;
+const ruptureQaCase = ruptureEnabled ? invasionQaParams.get('relics') : null;
+const enemySpecialsEnabled = unifiedCampaign || invasionQaParams.get('specials')==='1';
+function experimentalStorageKey(key){
+  if(officialDistribution) return window.FerroSaveCompat.officialKey(key);
+  if(releaseCandidate) return key+'ReleaseCandidate';
+  if(unifiedCampaign) key += 'UnifiedCampaignQA';
+  if(transitionQa) key += 'WaveTransitionQA';
+  if(combustionSplash) key += 'CombustionSplashQA';
+  if(invasionQaEnabled) return key+'InvasionQA';
+  if(ruptureEnabled) key += 'RuptureQA'+(ruptureFixture ? '-'+ruptureFixture : '');
+  if(ruptureQaCase) key += '-Relics-'+ruptureQaCase;
+  else if(!ruptureEnabled && enemySpecialsEnabled) key += 'EnemySpecialsQA';
+  return stacksEnabled ? key+'StacksQA' : key;
+}
+if(officialDistribution){
+  try{ window.FerroSaveCompat.migrateOfficialProfile(localStorage); }
+  catch(error){ console.warn('Preferências oficiais mantidas na origem.',error); }
+}
+const MUSIC_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalMusicEnabled');
+const EFFECTS_PREFERENCE = experimentalStorageKey('ferroLancaExperimentalEffectsEnabled');
 
 function readAudioPreference(key, fallback){
   try{
     const saved = localStorage.getItem(key);
     if(saved !== null) return saved === 'true';
     if(key === EFFECTS_PREFERENCE){
-      const legacy = localStorage.getItem('ferroLancaSoundPref');
+      const legacy = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalSoundPref'));
       if(legacy === '0' || legacy === '1') return legacy === '1';
     }
     return fallback;
@@ -34,29 +66,35 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   const music = document.getElementById('intro-music');
   const preshow = document.getElementById('intro-preshow');
-  const splashEl = document.getElementById('intro-splash-text');
+  const creditEls = Object.fromEntries([...document.querySelectorAll('#intro-credits .intro-credit')].map(el=>[el.dataset.credit,el]));
   const introScreen = document.getElementById('intro-screen');
   const glowWrap = document.getElementById('intro-glow-wrap');
   const volSlider = document.getElementById('intro-volume-slider');
   const soundHint = document.getElementById('intro-sound-hint');
   const pressStartBtn = document.getElementById('intro-press-start-btn');
+  const introSubtitle = document.getElementById('intro-subtitle');
   if(pressStartBtn) pressStartBtn.disabled = true;
   if(soundHint) soundHint.hidden = true;
   const overallFade = document.getElementById('intro-overall-fade');
 
-  // música já vem cortada certinha (começa em 0:00 = o antigo 1:43) — toca do
-  // zero sem precisar pular pra lugar nenhum, então não sofre mais dos bugs de seek.
-  const CLIMAX_AT = 24;         // clímax exato dentro do arquivo já cortado
-  const WAIT_DURATION = CLIMAX_AT; // ~24s de logos antes do clímax
-  const BG_REVEAL_DELAY = 700;  // ms — o "fundo" da logo entra este tempo depois das letras
-  const PRESS_START_DELAY = 2400; // ms depois do clímax até o botão aparecer
-
-  // 3 logos fictícias, comprimidas nesses ~24s (cada uma com fade-in/hold/fade-out)
-  const SPLASH_CARDS = [
-    {start:1,  end:7,  text:'RACHADURA STUDIOS'},
-    {start:8,  end:14, text:'em parceria com FORJA COLETIVA'},
-    {start:15, end:21, text:'RENEE41 apresenta'},
+  const CLIMAX_AT = 24;
+  const WAIT_DURATION = CLIMAX_AT;
+  const BG_REVEAL_DELAY = 700;
+  const SUBTITLE_DELAY = 1950; // ALÉM DA RACHADURA surge no estouro da rachadura
+  const PRESS_START_DELAY = 2400;
+  // Mesma janela de créditos da abertura original (1 s a 21 s), agora com quatro cartões.
+  const CREDIT_CARDS = [
+    {id:'studio', start:1, end:5.4},
+    {id:'partner', start:6, end:10.4},
+    {id:'author', start:11, end:16.4},
+    {id:'presents', start:17, end:21},
   ];
+  const OMEN_AT = 21.6;
+  const reducedIntroMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reducedIntroMotion){
+    preshow?.classList.add('intro-reduced-motion');
+    introScreen.classList.add('intro-reduced-motion');
+  }
   let titleTriggered = false;
   let introEnded = false;
   let introBattleActive = false; // as bolinhas só lutam a partir do clímax (nome do jogo)
@@ -248,7 +286,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   let canvasRunning = true;
   let lastFrameTime = performance.now();
   function canvasLoop(now){
-    if(!canvasRunning) return;
+    if(!canvasRunning || reducedIntroMotion || !ctx) return;
     if(canvas && ctx){
       const dt = Math.min(0.05, (now-lastFrameTime)/1000);
       lastFrameTime = now;
@@ -264,27 +302,24 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     }
     requestAnimationFrame(canvasLoop);
   }
-  requestAnimationFrame(canvasLoop);
 
   function endIntroSequence(){
     if(introEnded) return;
     introEnded = true;
     canvasRunning = false;
+    clearInterval(tickInterval);
     if(preshow && preshow.parentNode) preshow.remove();
     if(introScreen && introScreen.parentNode) introScreen.remove();
     if(overallFade && overallFade.parentNode) overallFade.remove();
     if(canvas && canvas.parentNode) canvas.remove();
   }
 
-  // Pula direto pro clímax (nome do jogo + Press Start).
-  // Agora isso só é acionado pelo botão explícito "Pular".
   function skipToClimax(){
     if(!introStarted || introEnded || titleTriggered) return;
-    clearInterval(tickInterval);
-    clockStart = performance.now() - WAIT_DURATION*1000; // realinha o relógio pro instante do clímax
-    tryPlayAudio(); // conta como gesto do usuário, libera o áudio se ainda não tinha
+    clockStart = performance.now() - WAIT_DURATION*1000;
+    tryPlayAudio();
     seekWebAudioTo(CLIMAX_AT);
-    triggerClimax();
+    triggerClimax('manual');
   }
   const skipIntroBtn = document.createElement('button');
   if(preshow){
@@ -302,72 +337,67 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     });
   }
 
-  // volume base (0-1) ajustável pelo slider a qualquer momento
-  let userVolume = 0.7;
-  if(volSlider){
-    volSlider.addEventListener('input', ()=>{
-      userVolume = volSlider.value/100;
-      if(music && !music.paused) applyRampedVolume((performance.now()-clockStart)/1000);
-    });
-  }
+  let userVolume = volSlider ? volSlider.value/100 : 0.7;
+  volSlider?.addEventListener('input', ()=>{
+    userVolume = volSlider.value/100;
+    applyRampedVolume(currentIntroElapsed());
+  });
 
   function applyRampedVolume(elapsed){
     if(!gainNode || introMusicFading) return;
-    let ramp;
-    if(elapsed < WAIT_DURATION){
-      const progress = Math.min(1, Math.max(0, elapsed / WAIT_DURATION));
-      ramp = 0.10 + progress*progress*0.85;
-    } else if(elapsed < WAIT_DURATION + 6){
-      ramp = 0.95;
-    } else {
-      ramp = 0.35;
-    }
+    const progress = Math.min(1, elapsed / WAIT_DURATION);
+    const ramp = elapsed < WAIT_DURATION ? 0.10 + progress*progress*0.85
+      : elapsed < WAIT_DURATION + 6 ? 0.95 : 0.35;
     gainNode.gain.value = Math.max(0, Math.min(1, ramp * userVolume));
   }
 
-  function triggerClimax(){
+  function triggerClimax(source){
     titleTriggered = true;
+    introScreen.dataset.introClimax = source;
+    introScreen.style.display = 'flex';
     skipIntroBtn.disabled = true;
-    skipIntroBtn.style.visibility = 'hidden';
-    introBattleActive = true;
-    splashEl.style.opacity = '0';
-    if(introScreen) introScreen.style.display = 'flex';
-    triggerBeam();
-    if(introScreen){
+    preshow?.style.setProperty('display', 'none');
+    applyRampedVolume(currentIntroElapsed());
+
+    if(!reducedIntroMotion){
+      introBattleActive = true;
       introScreen.classList.add('impact-shake');
-      setTimeout(()=> introScreen.classList.remove('impact-shake'), 350);
+      triggerBeam();
     }
-    if(glowWrap){
-      glowWrap.classList.remove('show');
-      setTimeout(()=> glowWrap.classList.add('show'), BG_REVEAL_DELAY);
+    setTimeout(()=>glowWrap?.classList.add('show'), BG_REVEAL_DELAY);
+    if(reducedIntroMotion){
+      setTimeout(()=>introSubtitle.classList.add('intro-subtitle-ready'), SUBTITLE_DELAY);
     }
+
     setTimeout(()=>{
-      if(pressStartBtn){
-        pressStartBtn.disabled = false;
-        pressStartBtn.classList.add('show');
-      }
+      pressStartBtn.disabled = false;
+      pressStartBtn.classList.add('show');
+      if(source==='manual') pressStartBtn.focus();
     }, PRESS_START_DELAY);
   }
 
   if(pressStartBtn){
     pressStartBtn.addEventListener('click', ()=>{
-      if(!titleTriggered || introEnded) return;
+      if(!titleTriggered || introEnded || pressStartBtn.disabled) return;
       pressStartBtn.disabled = true;
+      introScreen.classList.add('intro-exiting');
       window.stopIntroMusic(1600);
       const rect = pressStartBtn.getBoundingClientRect();
-      triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
-      spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
-      pressStartBtn.classList.add('impact-flash');
+      if(!reducedIntroMotion){
+        triggerLightning(rect.left+rect.width/2, rect.top+rect.height/2);
+        spawnEmberBurst(rect.left+rect.width/2, rect.top+rect.height/2, 24);
+        pressStartBtn.classList.add('impact-flash');
+      }
       pressStartBtn.classList.remove('show');
       if(overallFade) overallFade.classList.add('show');
       setTimeout(()=>{
         endIntroSequence();
-        document.getElementById('mobile-mode-ask-overlay').classList.add('show');
-      }, 850);
+        if(readMobileEquipPreference()===null) document.getElementById('mobile-mode-ask-overlay').classList.add('show');
+      }, reducedIntroMotion ? 0 : 850);
     });
   }
 
-  // relógio próprio (não depende do áudio) — a intro roda automaticamente ao carregar a página
+  // O relógio da abertura começa com o gesto de entrada, mesmo sem áudio.
   let clockStart = 0;
   let introStarted = false;
   let tickInterval = null;
@@ -417,6 +447,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     sourceNode = audioCtx.createBufferSource();
     sourceNode.buffer = audioBuffer;
     sourceNode.connect(gainNode);
+    applyRampedVolume(offsetSeconds);
     const safeOffset = Math.max(0, Math.min(offsetSeconds, audioBuffer.duration - 0.05));
     try{ sourceNode.start(0, safeOffset); }catch(e){ return false; }
     audioIsPlaying = true;
@@ -466,7 +497,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     audioCtx.resume().then(startWhenReady).catch(()=>{});
   }
 
-  // pula a música direto pro ponto certo (usado no clímax via Espaço, por exemplo)
+  // Alinha a música ao impacto quando a abertura é pulada.
   function seekWebAudioTo(offsetSeconds){
     if(musicEnabled && webAudioReady){ startWebAudioAt(offsetSeconds); }
   }
@@ -491,28 +522,28 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     skipIntroBtn.style.visibility = '';
     tickInterval = setInterval(tick, 200);
     tick();
+    requestAnimationFrame(canvasLoop);
   }
   entry.addEventListener('click', ()=>{
     if(introStarted) return;
     beginIntro();
     tryPlayAudio();
   });
-
-  const tick = ()=>{
-    if(introEnded){ return; }
-    const elapsed = (performance.now() - clockStart) / 1000;
+  function tick(){
+    if(!introStarted || introEnded) return;
+    const elapsed = currentIntroElapsed();
     applyRampedVolume(elapsed);
-    if(!titleTriggered){
-      if(elapsed >= WAIT_DURATION){
-        clearInterval(tickInterval);
-        triggerClimax();
-      } else {
-        const card = SPLASH_CARDS.find(c=> elapsed>=c.start && elapsed<=c.end);
-        splashEl.textContent = card ? card.text : '';
-        splashEl.style.opacity = card ? '1' : '0';
-      }
+    if(titleTriggered) return;
+    if(elapsed >= WAIT_DURATION){
+      triggerClimax('clock');
+      return;
     }
-  };
+    for(const {id,start,end} of CREDIT_CARDS){
+      creditEls[id]?.classList.toggle('show', elapsed>=start && elapsed<=end);
+    }
+    preshow?.style.setProperty('--intro-p', Math.min(1, elapsed/WAIT_DURATION).toFixed(3));
+    preshow?.classList.toggle('intro-omen-on', elapsed>=OMEN_AT);
+  }
   if(!preshow) beginIntro();
 })();
 
@@ -614,7 +645,7 @@ document.getElementById('guided-tutorial-btn').addEventListener('click', ()=>{
 document.getElementById('patchnotes-btn').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.toggle('open');
   document.getElementById('patchnotes-dot').classList.remove('show');
-  try{ localStorage.setItem('ferroLancaNotesReadVersion', GAME_VERSION); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'), RELEASE_NOTES_VERSION); }catch(e){}
 });
 document.getElementById('patchnotes-close').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.remove('open');
@@ -633,11 +664,13 @@ const SPECIAL_CHARGE_THRESHOLD = {lanca:3, cura:4, perfuro:4, rajada:3, furia:4,
 const ADVANTAGES = [['agua','fogo'],['fogo','gelo'],['gelo','terra'],['terra','eletrico'],['eletrico','metal'],['metal','vento'],['vento','agua']];
 // Resistência de controle: Metal resiste bastante (metade da duração) a atordoamento/controle vindo
 // de qualquer elemento QUE NÃO SEJA elétrico (a eletricidade conduz pelo metal sem perder força).
-function applyCC(target, ms, sourceElement){
+function applyCC(target, ms, sourceElement, source=null, kind='stun'){
   let mult = 1;
   if(target.element==='metal') mult = sourceElement==='eletrico' ? 0.75 : 0.5;
-  const reduced = ms*mult;
-  target.actionTimer += reduced;
+  const reduced = ms*mult*(target.controlResistanceRemaining>0 ? .5 : 1);
+  if(stacksEnabled){
+    (target.negativeControls ||= []).push({kind,source:source?.id ?? null,element:sourceElement,remaining:reduced});
+  } else target.actionTimer += reduced;
   return reduced;
 }
 function elemMultiplier(atk,def){
@@ -687,6 +720,96 @@ const CHAMPION_CATALOG = {
   nerith:{name:'Nerith',element:'agua',role:'Profetisa das Marés',cost:135,hp:300,atk:5,range:1,speed:0.9,special:null,desc:'Bate muito fraco sozinha — sua força de verdade são os tentáculos. Invoca um tentáculo perto dela mesma, num ritmo que cresce a cada um (2,5s, 3s, 3,5s, 4s), até um limite de 4 vivos ao mesmo tempo — se um for destruído, o próximo demora só 1,5s. Os tentáculos não se movem, atacam com alcance de 3 blocos, causam dano considerável, mas têm pouca vida — fáceis de destruir. Se Nerith morrer, todos os tentáculos vivos entram em frenesi: atacam mais rápido e miram inimigos aleatórios até serem destruídos.'},
   voltra:{name:'Voltra',element:'eletrico',role:'Tecelã de Correntes',cost:135,hp:110,atk:16,range:3,speed:1,special:null,desc:'Corrente Elétrica: cada ataque eletrifica o alvo, reduzindo a velocidade dele com base no seu ataque — e se outro inimigo estiver a até 3 blocos, o efeito se propaga pra ele também (25% mais fraco a cada salto). Reação em Cadeia: cada inimigo tocado pela corrente dá 1 carga; ao acumular 10, ela entra em Sobrecarga por 5s. Se ela morrer durante esse período, fica imune por 4s carregando energia ao máximo antes de explodir numa onda de choque que atinge a arena inteira — puxa todo inimigo pra perto de onde ela caiu, paralisa todos por 5s e causa dano extra (mais forte quanto mais inimigos estiverem eletrificados/por perto).'},
 };
+
+if(stacksEnabled) CHAMPION_CATALOG.vulkan = {name:'Vulkan',element:'metal',role:'Suporte · Ferreiro de Guerra',cost:90,hp:155,atk:10,range:1,speed:0.9,desc:'Experimental · Têmpera reforça em 25% os bônus de ataque, velocidade e defesa do equipamento de um aliado em até três hexágonos. Duração e recarga de seis segundos.'};
+
+if(stacksEnabled){
+  CHAMPION_CATALOG.ima.desc = 'Domínio Ferromagnético: até três duelos por onda, com ou sem Ferrha. Cada duelo dura até cinco segundos.';
+  CHAMPION_CATALOG.raio.desc = 'Imune durante o Combo Relâmpago. Multiplicador final de 5×. Ao entrar em Sobrecarga, recupera até 60% do HP máximo e fica vulnerável, sem ações normais, por cinco segundos.';
+  CHAMPION_CATALOG.nyx.desc = 'Instinto Predatório: após um abate, avança um passo em direção ao inimigo elegível com menor percentual de HP em até quatro hexágonos. Somente o próximo impacto recebe +35% de dano, inclusive em Rajada. Intervalo de 1,8 segundo.';
+  CHAMPION_CATALOG.pyra.desc = 'Combustão: ataques diretos queimam por três segundos. ' +
+    (combustionSplash ? 'Nesta variante, a Explosão nativa também aplica ou renova a queimadura no alvo secundário adjacente. ' : 'A Explosão nativa atinge um alvo secundário adjacente a cada três ataques. ') +
+    'A explosão por morte de um alvo em Combustão não propaga queimaduras.';
+  CHAMPION_CATALOG.voltra.desc = 'Atiradora elétrica. O puxão magnético alcança inimigos em até cinco hexágonos. Esse limite é do puxão, com regras próprias para dano e controle.';
+}
+
+function updateTemper(unit,dt){
+  if(unit.temper){
+    unit.temper.remaining -= dt;
+    if(unit.temper.remaining<=0){
+      for(const [key,bonus] of Object.entries(unit.temper.bonuses)) unit[key] -= bonus;
+      recordStackEvent('vulkan-expire',{target:unit.id});
+      unit.temper = null;
+    }
+  }
+  if(unit.champId!=='vulkan') return;
+  unit.temperCooldown = (unit.temperCooldown ?? 6000)-dt;
+  if(unit.temperCooldown>0) return;
+  const nearby = units.filter(ally=>ally.alive && ally!==unit && ally.team===unit.team &&
+    ally.itemIds?.length && !ally.temper && hexDistance(unit,ally)<=3);
+  nearby.sort((a,b)=>Number(!!a.wasTempered)-Number(!!b.wasTempered) || hexDistance(unit,a)-hexDistance(unit,b));
+  for(const ally of nearby){
+    const def = CHAMPION_CATALOG[ally.champId];
+    if(!def) continue;
+    const progress = {level:ally.level,stars:ally.stars,itemIds:ally.itemIds};
+    const equipped = computeUnitStats(def,progress);
+    const plain = computeUnitStats(def,{...progress,itemIds:[]});
+    const bonuses = Object.fromEntries(['atk','speed','dmgReduction'].map(key=>[key,Math.max(0,(equipped[key]-plain[key])*.25)]));
+    if(!Object.values(bonuses).some(Boolean)) continue;
+    for(const [key,bonus] of Object.entries(bonuses)) ally[key] += bonus;
+    ally.temper = {remaining:6000,bonuses};
+    ally.wasTempered = true;
+    recordStackEvent('vulkan-temper',{target:ally.id,bonuses,durationMs:6000});
+    unit.temperCooldown = 6000;
+    log(`Vulkan usa Têmpera em ${ally.name}.`,'hl');
+    spawnCastEffect(ally.rx,ally.ry,'#efa962');
+    return;
+  }
+}
+
+if(stacksEnabled) CHAMPION_CATALOG.nymara = {name:'Nymara',element:'agua',role:'Suporte · Purificadora',cost:90,hp:135,atk:8,range:2,speed:0.9,desc:'Experimental · Maré Serena purifica controles elegíveis em até três hexágonos e reduz pela metade novos atrasos de ação por quatro segundos. Recarga de seis segundos.'};
+
+function useSereneTide(unit,dt,now){
+  if(unit.champId!=='nymara') return;
+  unit.tideCooldown = (unit.tideCooldown ?? 0)-dt;
+  if(unit.tideCooldown>0 || unit.negativeControls?.length) return;
+  const candidates = units.filter(ally=>ally.alive && ally.team===unit.team && hexDistance(unit,ally)<=3 &&
+    (ally.negativeControls?.length || ally.electroSlowUntil>now || ally.shockedUntil>now));
+  const danger = ally=>ally.hp/ally.maxhp;
+  candidates.sort((a,b)=>danger(a)-danger(b) || hexDistance(unit,a)-hexDistance(unit,b));
+  const target = candidates[0];
+  if(!target) return;
+  const removed = (target.negativeControls || []).map(({kind,remaining,source,element})=>({kind,remainingMs:remaining,source,element}));
+  if(target.electroSlowUntil>now) removed.push({kind:'slow',remainingMs:target.electroSlowUntil-now,source:target.slowSource});
+  if(target.shockedUntil>now) removed.push({kind:'shock',remainingMs:target.shockedUntil-now});
+  recordStackEvent('nymara-tide',{target:target.id,removed,resistance:.5,durationMs:4000});
+  target.negativeControls = [];
+  target.electroSlowUntil = 0;
+  target.shockedUntil = 0;
+  target.controlResistanceRemaining = 4000;
+  unit.tideCooldown = 6000;
+  log(`Nymara usa Maré Serena em ${target.name}.`,'hl');
+  spawnCastEffect(target.rx,target.ry,'#83e2f0');
+}
+
+if(stacksEnabled) CHAMPION_CATALOG.kairo = {name:'Kairo',element:'eletrico',role:'Lutador · Duelista',cost:100,hp:165,atk:14,range:1,speed:1.1,desc:'Experimental · Interrompe a próxima especial elegível em até três hexágonos. O golpe comum ainda acontece. Recarga de 6,5 segundos.'};
+
+function tryKairoInterrupt(caster){
+  if(!stacksEnabled || caster.team!=='enemy' || caster.isBoss || caster.borrowedChampPower ||
+    !Object.hasOwn(ENEMY_CYCLIC_SPECIALS,caster.special)) return false;
+  const threshold = SPECIAL_CHARGE_THRESHOLD[caster.special];
+  if((caster.hitCount+1)%threshold!==0) return false;
+  if(caster.special==='cura' && !units.some(unit=>unit.alive && unit!==caster && unit.team===caster.team && unit.hp<unit.maxhp)) return false;
+  const kairo = units.find(unit=>unit.alive && unit.team!==caster.team && unit.champId==='kairo' &&
+    !(unit.interruptCooldown>0) && !unit.negativeControls?.length && hexDistance(unit,caster)<=3);
+  if(!kairo) return false;
+  caster.hitCount++;
+  kairo.interruptCooldown = 6500;
+  recordStackEvent('kairo-interrupt',{caster:caster.id,skill:caster.special,chargeConsumed:threshold,cooldownMs:6500});
+  log(`Kairo interrompe ${ENEMY_CYCLIC_SPECIALS[caster.special].name} de ${caster.name}.`,'hl');
+  spawnCastEffect(caster.rx,caster.ry,'#f4dd77');
+  return true;
+}
 
 const ITEM_CATALOG = {
   luneta:{name:'Luneta de Longo Alcance', kind:'longa distância', cost:60, desc:'+1 de alcance e +15% de dano — só faz efeito em Stack Users de alcance 2+.', effect:{range:1, atkPct:0.15, appliesTo:'ranged'}},
@@ -824,11 +947,14 @@ let pendingXpDebuffChamp = null; // will become active next wave
 let roundXpGain = {}; // champId -> xp earned this wave
 let roundLevelUps = []; // champIds that leveled up this wave
 let roundDeaths = []; // names that died this wave
+let waveReports = [];
+let waveStartStats = {};
+let waveStartedAt = 0;
 let matchStats = {}; // champId -> {damageDealt, damageTaken, kills}
 
 // Recordes pessoais — separados do save normal do jogo (que reseta ao recarregar a página).
 // Ficam guardados de verdade, pro Perfil mostrar o histórico da pessoa.
-const PERSONAL_RECORDS_KEY = 'ferroLancaPersonalRecords';
+const PERSONAL_RECORDS_KEY = experimentalStorageKey('ferroLancaExperimentalPersonalRecords');
 let personalRecords = { maxWave: 0, maxDamageByChamp: {} };
 try{
   const rawRecords = localStorage.getItem(PERSONAL_RECORDS_KEY);
@@ -853,6 +979,10 @@ function ensureMatchStats(champId){
   if(!matchStats[champId]) matchStats[champId] = {damageDealt:0, damageTaken:0, kills:0, deaths:0};
   return matchStats[champId];
 }
+function recordMatchDeath(unit){
+  const stats = ensureMatchStats(unit.champId);
+  stats.deaths = (stats.deaths ?? 0)+1;
+}
 let roundSurvivorChampId = null;
 
 /* ============ SCREEN NAV ============ */
@@ -863,6 +993,8 @@ function showScreen(id){
   const navScreen = id === 'items' ? 'shop' : id;
   const navBtn = document.querySelector(`.nav-btn[data-screen="${navScreen}"]`);
   if(navBtn) navBtn.classList.add('active');
+  const status = document.getElementById('rupture-blessing');
+  if(status) status.hidden = !inMatch || !hasBlessing(SOVEREIGNTY);
 }
 function setMenuLocked(locked){
   const btn = document.querySelector('.nav-btn[data-screen="menu"]');
@@ -909,12 +1041,18 @@ function updateCoinBadge(){
 let soundEnabled = readAudioPreference(EFFECTS_PREFERENCE, false);
 let audioCtx = null;
 let effectsOutput = null;
+const EFFECTS_VOLUME_KEY = experimentalStorageKey('ferroLancaExperimentalEffectsVolume');
+let effectsVolume = 1;
+try{
+  const saved = localStorage.getItem(EFFECTS_VOLUME_KEY);
+  if(saved!==null && Number.isFinite(Number(saved))) effectsVolume = Math.max(0,Math.min(1,Number(saved)));
+}catch(e){}
 function getAudioCtx(){
   if(!audioCtx){
     try{
       audioCtx = new (window.AudioContext||window.webkitAudioContext)();
       effectsOutput = audioCtx.createGain();
-      effectsOutput.gain.value = soundEnabled ? 1 : 0;
+      effectsOutput.gain.value = soundEnabled ? effectsVolume : 0;
       effectsOutput.connect(audioCtx.destination);
     }catch(e){ audioCtx = null; return null; }
   }
@@ -987,8 +1125,11 @@ function elementSfx(element){
 }
 
 /* ============ CONQUISTAS ============ */
-const ACH_KEY = 'ferroLancaAchievements_v1';
+const ACH_KEY = experimentalStorageKey('ferroLancaExperimentalAchievements_v1');
 const ACHIEVEMENTS = {
+  rupture_discovered:{name:'O Chamado do Abismo',icon:'◇',desc:'Nem todas as portas deveriam ser abertas.',ruptureEvent:true},
+  rupture_victory:{name:'Além da Rachadura',icon:'✧',desc:'Aquilo que deveria destruí-lo agora serve à sua vontade.',ruptureEvent:true},
+  rupture_defeat:{name:'Consumido pela Corrupção',icon:'◆',desc:'Você retornou. Mas algo retornou com você.',ruptureEvent:true},
   wave10: {icon:'⚔️', name:'Sobrevivente', desc:'Alcance a onda 10'},
   wave20: {icon:'🛡️', name:'Veterano', desc:'Alcance a onda 20'},
   wave30: {icon:'👑', name:'Lenda da Rachadura', desc:'Alcance a onda 30'},
@@ -1021,17 +1162,17 @@ try{
 let matchAchievements = new Set();
 
 let corruptedKillCount = 0;
-try{ corruptedKillCount = parseInt(localStorage.getItem('ferroLancaCorruptedKills')||'0',10) || 0; }catch(e){}
+try{ corruptedKillCount = parseInt(localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalCorruptedKills'))||'0',10) || 0; }catch(e){}
 function trackCorruptedKill(){
   corruptedKillCount++;
-  try{ localStorage.setItem('ferroLancaCorruptedKills', String(corruptedKillCount)); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalCorruptedKills'), String(corruptedKillCount)); }catch(e){}
   if(corruptedKillCount>=10) unlockAchievement('corrupted_hunter');
 }
 
 /* ============ PERFIL ============ */
-const PROFILE_NAME_KEY = 'ferroLancaPlayerName';
+const PROFILE_NAME_KEY = experimentalStorageKey('ferroLancaExperimentalPlayerName');
 /* ============ PLACAR (Firestore) ============ */
-const LIKED_ENTRIES_KEY = 'ferroLancaLikedEntries';
+const LIKED_ENTRIES_KEY = experimentalStorageKey('ferroLancaExperimentalLikedEntries');
 function getLikedEntries(){
   try{ return new Set(JSON.parse(localStorage.getItem(LIKED_ENTRIES_KEY) || '[]')); }catch(e){ return new Set(); }
 }
@@ -1049,8 +1190,10 @@ function buildMyTeamSnapshot(){
     return { champId, name:def.name, element:def.element, level:prog.level||1, stars:prog.stars||1, items:itemNames };
   }).filter(Boolean);
 }
+// The experimental and candidate packages never submit to the production board.
+const leaderboardWritesEnabled = false;
 // Local outbox: only results explicitly approved by the player are queued.
-const PENDING_RECORDS_KEY = 'ferroLancaPendingRecordsV1';
+const PENDING_RECORDS_KEY = experimentalStorageKey('ferroLancaExperimentalPendingRecordsV1');
 let pendingRecords = [];
 try {
   const saved = JSON.parse(localStorage.getItem(PENDING_RECORDS_KEY) || '[]');
@@ -1061,6 +1204,7 @@ function persistPendingRecords(){
   catch(e){ console.warn('Não foi possível persistir os recordes pendentes.',e); return false; }
 }
 function queueMyResult(){
+  if(!leaderboardWritesEnabled) throw new Error('Publicação desativada neste build.');
   const team = buildMyTeamSnapshot();
   if(!team.length) throw new Error('Nenhum Stack User para publicar.');
   let playerName = 'Anônimo';
@@ -1081,6 +1225,7 @@ function queueMyResult(){
 }
 const recordWrites = new Map();
 function postMyResult(record){
+  if(!leaderboardWritesEnabled) return Promise.reject(new Error('Publicação desativada neste build.'));
   if(recordWrites.has(record.id)) return recordWrites.get(record.id);
   const work = (async ()=>{
     if(!window.__lb?.ready) throw new Error('Placar indisponível: conexão com Firebase não iniciada.');
@@ -1119,7 +1264,7 @@ function renderPendingRecordsControl(){
     btn.style.marginBottom='10px';
     status.insertAdjacentElement('afterend',btn);
   }
-  btn.hidden = pendingRecords.length===0;
+  btn.hidden = !leaderboardWritesEnabled || pendingRecords.length===0;
   btn.textContent = 'Tentar publicar recordes pendentes ('+pendingRecords.length+')';
   btn.onclick = async ()=>{
     btn.disabled=true;
@@ -1143,7 +1288,7 @@ function formatLeaderboardDate(timestamp){
   }catch(e){return 'Data de publicação indisponível';}
 }
 async function likeEntry(entryId, btnEl){
-  if(!window.__lb || !window.__lb.ready) return;
+  if(!leaderboardWritesEnabled || !window.__lb?.ready) return;
   const liked = getLikedEntries();
   if(liked.has(entryId)) return; // já curtiu antes nesse navegador
   btnEl.disabled = true;
@@ -1166,11 +1311,42 @@ function escapeLeaderboardText(value){
   })[char]);
 }
 
+let leaderboardSort = 'createdAt';
+let leaderboardRequest = 0;
+const leaderboardFixture = invasionQaParams.get('leaderboard')==='qa';
+
+function makeLeaderboardFixture(field){
+  const date = index=>({toDate:()=>new Date(Date.UTC(2026,11,index))});
+  const entries = [
+    {id:'legacy',playerName:'Histórico sem data',maxWave:99},
+    ...Array.from({length:31},(_,i)=>({id:'record-'+i,playerName:'Recorde '+i,maxWave:50,createdAt:date(1)})),
+    {id:'fresh',playerName:'Partida recente',maxWave:2,createdAt:date(2)}
+  ];
+  const docs = entries.filter(row=>row[field]!==undefined)
+    .sort((a,b)=>field==='maxWave' ? b.maxWave-a.maxWave : b.createdAt.toDate()-a.createdAt.toDate())
+    .slice(0,30).map(row=>({id:row.id,data:()=>row}));
+  return {empty:docs.length===0,docs};
+}
+
 async function renderLeaderboard(){
-  renderPendingRecordsControl();
+  const request = ++leaderboardRequest;
+  const field = leaderboardSort;
+  if(!leaderboardFixture) renderPendingRecordsControl();
   const listEl = document.getElementById('leaderboard-list');
   const statusEl = document.getElementById('leaderboard-status');
-  if(!window.__lb || !window.__lb.ready){
+  if(!document.getElementById('leaderboard-sort')){
+    const label = document.createElement('label');
+    label.textContent = 'Ordenar placar ';
+    const select = document.createElement('select');
+    select.id = 'leaderboard-sort';
+    select.add(new Option('Partidas recentes','createdAt'));
+    select.add(new Option('Maiores recordes','maxWave'));
+    select.value = field;
+    select.onchange = ()=>{ leaderboardSort = select.value; renderLeaderboard(); };
+    label.append(select);
+    statusEl.before(label);
+  }
+  if(!leaderboardFixture && !window.FerroHistoricalLeaderboard){
     statusEl.textContent = 'Placar indisponível no momento (sem conexão com o banco de dados).';
     listEl.innerHTML = '';
     return;
@@ -1178,10 +1354,15 @@ async function renderLeaderboard(){
   statusEl.textContent = 'Carregando...';
   listEl.innerHTML = '';
   try{
-    const { db, collection, getDocs, query, orderBy, limit } = window.__lb;
-    const q = query(collection(db, 'leaderboard'), orderBy('maxWave', 'desc'), limit(30));
-    const snap = await getDocs(q);
-    statusEl.textContent = snap.empty ? 'Ninguém postou ainda — seja o primeiro!' : '';
+    let snap;
+    if(leaderboardFixture){
+      if(invasionQaParams.get('fail')===field) throw new Error('Falha simulada de consulta.');
+      snap = makeLeaderboardFixture(field);
+    } else {
+      snap = await window.FerroHistoricalLeaderboard.read(field);
+    }
+    if(request!==leaderboardRequest) return;
+    statusEl.textContent = snap.empty ? 'Nenhum registro nesta visualização.' : leaderboardFixture ? 'Dados fictícios · QA' : '';
     const liked = getLikedEntries();
     listEl.innerHTML = snap.docs.map(d=>{
       const data = d.data();
@@ -1204,7 +1385,7 @@ async function renderLeaderboard(){
           <div class="subtitle" style="margin-bottom:8px;">Publicado em: ${formatLeaderboardDate(data.createdAt)}</div>
           ${(Array.isArray(data.badges) && data.badges.length) ? `<div style="margin-bottom:8px; font-size:14px; letter-spacing:2px;" title="${data.badges.length} emblema${data.badges.length>1?'s':''} de conquista">${escapeLeaderboardText(data.badges.join(' '))}</div>` : ''}
           <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:10px;">${teamHtml}</div>
-          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}" ${alreadyLiked?'disabled':''}>
+          <button class="ghost-btn like-btn${alreadyLiked?' liked':''}" data-entry-id="${escapeLeaderboardText(id)}"  ${alreadyLiked || !leaderboardWritesEnabled || leaderboardFixture?'disabled':''}>
             ${alreadyLiked?'❤️':'🤍'} <span class="like-count">${escapeLeaderboardText(data.likes||0)}</span>
           </button>
         </div>
@@ -1214,9 +1395,16 @@ async function renderLeaderboard(){
       btn.addEventListener('click', ()=> likeEntry(btn.dataset.entryId, btn));
     });
   }catch(e){
+    if(request!==leaderboardRequest) return;
     statusEl.textContent = 'Não deu pra carregar o placar agora — tenta de novo daqui a pouco.';
     console.error(e);
   }
+}
+
+if(leaderboardFixture || officialDistribution){
+  const nav = document.querySelector('[data-screen=leaderboard]');
+  nav.hidden=false;
+  nav.style.display='';
 }
 
 function renderProfile(){
@@ -1295,7 +1483,7 @@ function renderAchievementsList(){
 }
 
 function unlockAchievement(id){
-  if(mode==='pve' && wave < 7) return; // conquistas só liberam a partir da onda 7 — muito fácil pegar 2 de uma vez na primeira rodada
+  if(mode==='pve' && wave < 7 && !ACHIEVEMENTS[id]?.ruptureEvent) return; // conquistas só liberam a partir da onda 7 — muito fácil pegar 2 de uma vez na primeira rodada
   matchAchievements.add(id); // conta pra essa partida mesmo que já fosse vitalícia
   if(unlockedAchievements.has(id)) return;
   unlockedAchievements.add(id);
@@ -1354,7 +1542,7 @@ function computeTeamSuggestion(teamIds){
 }
 let suggestionsEnabled = true;
 try{
-  const savedPref = localStorage.getItem('ferroLancaSuggestionsEnabled');
+  const savedPref = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalSuggestionsEnabled'));
   if(savedPref!==null) suggestionsEnabled = savedPref==='1';
 }catch(e){}
 function setSuggestionsEnabled(on){
@@ -1363,12 +1551,19 @@ function setSuggestionsEnabled(on){
   btn.classList.toggle('on', on);
   btn.textContent = on ? 'Ligado' : 'Desligado';
   btn.title = on ? 'Sugestões de time (ligadas)' : 'Sugestões de time (desligadas)';
-  try{ localStorage.setItem('ferroLancaSuggestionsEnabled', on?'1':'0'); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalSuggestionsEnabled'), on?'1':'0'); }catch(e){}
   if(!on) document.getElementById('suggestion-popup').classList.remove('show');
 }
 document.getElementById('suggestions-toggle-btn').addEventListener('click', ()=> setSuggestionsEnabled(!suggestionsEnabled));
 
-function setMobileEquipMode(on){
+const MOBILE_EQUIP_KEY = experimentalStorageKey('ferroLancaExperimentalMobileEquip');
+function readMobileEquipPreference(){
+  try{ return localStorage.getItem(MOBILE_EQUIP_KEY); }catch(e){ return null; }
+}
+function setMobileEquipMode(on, remember=true){
+  if(remember){
+    try{ localStorage.setItem(MOBILE_EQUIP_KEY, on?'1':'0'); }catch(e){}
+  }
   mobileEquipMode = on;
   const btn = document.getElementById('mobile-mode-toggle-btn');
   btn.textContent = mobileEquipMode ? 'Ligado' : 'Desligado';
@@ -1388,12 +1583,20 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake02-notas01';
+const RELEASE_NOTES_VERSION = 'v1.0-alem-da-rachadura';
+const buildLabel = document.getElementById('game-version');
+const experimentalLabel = document.createElement('span');
+experimentalLabel.textContent = officialDistribution ? ' · Além da Rachadura' : ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
+buildLabel.after(experimentalLabel);
+buildLabel.closest('h1').nextElementSibling.textContent =
+  'Contra Bot salva durante a preparação. Recarregar durante o combate encerra a tentativa.';
 
 // Bolinha de "não lido" nas Notas — diferente do aviso acima, essa mostra até pra quem
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
 try{
-  const notesReadVersion = localStorage.getItem('ferroLancaNotesReadVersion');
-  if(notesReadVersion !== GAME_VERSION){
+  const notesReadVersion = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'));
+  if(notesReadVersion !== RELEASE_NOTES_VERSION){
     document.getElementById('patchnotes-dot').classList.add('show');
   }
 }catch(e){}
@@ -1404,6 +1607,7 @@ document.getElementById('mobile-mode-ask-yes').addEventListener('click', ()=>{
   showAppToast('📱 O modo de celular foi ativado — você pode trocar isso nas Configurações.');
 });
 document.getElementById('mobile-mode-ask-no').addEventListener('click', ()=>{
+  setMobileEquipMode(false);
   document.getElementById('mobile-mode-ask-overlay').classList.remove('show');
 });
 
@@ -1486,26 +1690,139 @@ function renderAudioToggle(button, enabled){
 }
 
 const battleMusic = document.getElementById('battle-music');
+const battleTracks = [
+  ['Smoldering Resolve', './assets/audio/smoldering-resolve.m4a'],
+  ['Rising Dawn', './assets/audio/rising-dawn.m4a'],
+  ['Fragile Propulsion', './assets/audio/fragile-propulsion.m4a'],
+  ['Shadow Strategy', './assets/audio/shadow-strategy.m4a']
+];
+const MUSIC_VOLUME_KEY = experimentalStorageKey('ferroLancaExperimentalMusicVolume');
+let musicVolume = 0.3;
+try{
+  const saved = localStorage.getItem(MUSIC_VOLUME_KEY);
+  if(saved!==null && Number.isFinite(Number(saved))) musicVolume = Math.max(0,Math.min(1,Number(saved)));
+}catch(e){}
 let battleMusicActive = false;
-battleMusic.volume = 0.3;
+let battleTrack = 0;
+let battleQueue = [];
+let fadeInTrack = false;
+let failedTracks = 0;
+let manualFade = 0;
+let musicManuallyPaused = false;
+let repeatBattleTrack = false;
+let battleHistory = [];
+let battleHistoryIndex = -1;
+
+function shuffleBattleQueue(exclude, includeAll){
+  const queue = battleTracks.map((_,index)=>index).filter(index=>includeAll || index!==exclude);
+  for(let i=queue.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [queue[i],queue[j]] = [queue[j],queue[i]];
+  }
+  if(queue[0]===exclude) queue.push(queue.shift());
+  return queue;
+}
 
 function playBattleMusic(){
-  if(battleMusicActive && musicEnabled && !battleMusic.ended){
-    battleMusic.play().catch(()=>{});
-  }
+  if(battleMusicActive && musicEnabled && !musicManuallyPaused) battleMusic.play().catch(()=>{});
+}
+
+function loadBattleTrack(index){
+  battleTrack = index;
+  battleMusic.src = battleTracks[index][1];
+  fadeInTrack = true;
+  battleMusic.volume = 0;
+  playBattleMusic();
+  syncBattlePlayer();
 }
 
 function startBattleMusic(){
   if(battleMusicActive) return;
   battleMusicActive = true;
-  playBattleMusic();
+  failedTracks = 0;
+  musicManuallyPaused = false;
+  repeatBattleTrack = false;
+  battleHistory = [0];
+  battleHistoryIndex = 0;
+  battleQueue = shuffleBattleQueue(0, false);
+  loadBattleTrack(0);
+}
+
+function nextBattleTrack(){
+  if(!battleMusicActive) return;
+  cancelAnimationFrame(manualFade);
+  manualFade = 0;
+  if(battleHistoryIndex+1===battleHistory.length){
+    if(!battleQueue.length) battleQueue = shuffleBattleQueue(battleTrack, true);
+    battleHistory.push(battleQueue.shift());
+  }
+  loadBattleTrack(battleHistory[++battleHistoryIndex]);
 }
 
 function stopBattleMusic(){
   battleMusicActive = false;
+  cancelAnimationFrame(manualFade);
+  manualFade = 0;
   battleMusic.pause();
   battleMusic.currentTime = 0;
+  syncBattlePlayer();
 }
+
+battleMusic.addEventListener('ended', ()=>{
+  failedTracks = 0;
+  if(battleMusicActive && repeatBattleTrack){
+    battleMusic.currentTime = 0;
+    playBattleMusic();
+  } else nextBattleTrack();
+});
+battleMusic.addEventListener('error', ()=>{
+  if(!battleMusicActive) return;
+  if(++failedTracks >= battleTracks.length){
+    stopBattleMusic();
+    showAppToast('Trilha indisponível nesta partida.');
+  } else nextBattleTrack();
+});
+battleMusic.addEventListener('playing', ()=>{
+  if(!battleMusicActive || !fadeInTrack) return;
+  fadeInTrack = false;
+  showAppToast('♪ '+battleTracks[battleTrack][0], 2500);
+});
+battleMusic.addEventListener('timeupdate', ()=>{
+  if(!battleMusicActive || manualFade) return;
+  const remaining = Number.isFinite(battleMusic.duration) ? battleMusic.duration-battleMusic.currentTime : 1;
+  battleMusic.volume = musicVolume*Math.max(0,Math.min(1,battleMusic.currentTime/0.65,remaining/0.8));
+});
+
+const volumeSlider = document.createElement('input');
+volumeSlider.type = 'range';
+volumeSlider.min = '0';
+volumeSlider.max = '1';
+volumeSlider.step = '0.01';
+volumeSlider.value = String(musicVolume);
+volumeSlider.setAttribute('aria-label','Volume da música de gameplay');
+const volumeLabel = document.createElement('label');
+volumeLabel.append('Volume da música de gameplay ', volumeSlider);
+audioSettings.append(volumeLabel);
+volumeSlider.addEventListener('input', ()=>{
+  musicVolume = Number(volumeSlider.value);
+  battleMusic.volume = musicVolume;
+  try{ localStorage.setItem(MUSIC_VOLUME_KEY,String(musicVolume)); }catch(e){}
+});
+function fadeToBattleTrack(onComplete){
+  if(!battleMusicActive || manualFade) return;
+  if(battleMusic.paused){ onComplete(); return; }
+  const start = performance.now();
+  const volume = battleMusic.volume;
+  const fade = now=>{
+    const progress = Math.min(1,(now-start)/320);
+    battleMusic.volume = volume*(1-progress);
+    if(progress===1){ manualFade = 0; onComplete(); }
+    else manualFade = requestAnimationFrame(fade);
+  };
+  manualFade = requestAnimationFrame(fade);
+}
+const nextTrackButton = addAudioSetting('Próxima faixa','Avança a trilha durante a partida.',()=>fadeToBattleTrack(nextBattleTrack));
+nextTrackButton.textContent = 'Avançar';
 
 const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partidas.',  ()=>{
   musicEnabled = !musicEnabled;
@@ -1513,11 +1830,80 @@ const musicToggle = addAudioSetting('Música', 'Trilhas da abertura e das partid
   renderAudioToggle(musicToggle, musicEnabled);
   if(musicEnabled) playBattleMusic();
   else battleMusic.pause();
+  syncBattlePlayer();
   document.dispatchEvent(new Event('ferro-lanca-music-change'));
 });
 
+const soundtrackPlayer = document.createElement('details');
+soundtrackPlayer.style.cssText = 'margin-top:10px;border-top:1px solid #3a3f47;padding-top:8px';
+soundtrackPlayer.open = !matchMedia('(max-width: 720px)').matches;
+soundtrackPlayer.innerHTML = `<summary>Trilha sonora · <span data-track-name></span></summary>
+  <div style="display:flex;gap:4px;flex-wrap:wrap;margin:6px 0">
+    <button class="ghost-btn" data-previous aria-label="Faixa anterior">⏮</button>
+    <button class="ghost-btn" data-play aria-label="Reproduzir música">▶</button>
+    <button class="ghost-btn" data-next aria-label="Próxima faixa">⏭</button>
+    <button class="ghost-btn" data-repeat aria-label="Repetir faixa" aria-pressed="false">↻</button>
+  </div>
+  <input type="range" min="0" max="0" step="0.1" value="0" aria-label="Posição da faixa" style="width:100%">
+  <small data-track-time>0:00 / —</small>`;
+document.getElementById('log').after(soundtrackPlayer);
+const playerTrackName = soundtrackPlayer.querySelector('[data-track-name]');
+const playerTime = soundtrackPlayer.querySelector('[data-track-time]');
+const playerSeek = soundtrackPlayer.querySelector('input');
+const playerPlay = soundtrackPlayer.querySelector('[data-play]');
+const playerPrevious = soundtrackPlayer.querySelector('[data-previous]');
+const playerNext = soundtrackPlayer.querySelector('[data-next]');
+const playerRepeat = soundtrackPlayer.querySelector('[data-repeat]');
+
+function syncBattlePlayer(){
+  const seconds = time=>`${Math.floor(time/60)}:${String(Math.floor(time%60)).padStart(2,'0')}`;
+  const duration = battleMusicActive && Number.isFinite(battleMusic.duration) ? battleMusic.duration : 0;
+  const current = battleMusicActive ? battleMusic.currentTime : 0;
+  const playing = battleMusicActive && !battleMusic.paused;
+  playerTrackName.textContent = battleMusicActive ? battleTracks[battleTrack][0] : 'Sem faixa';
+  playerPlay.disabled = !battleMusicActive || !musicEnabled;
+  playerPlay.title = musicEnabled ? '' : 'Música desligada nas Configurações';
+  playerPlay.textContent = playing ? 'Ⅱ' : '▶';
+  playerPlay.setAttribute('aria-label',playing ? 'Pausar música' : 'Reproduzir música');
+  playerPrevious.disabled = !battleMusicActive || battleHistoryIndex<1;
+  playerNext.disabled = playerRepeat.disabled = !battleMusicActive;
+  playerRepeat.setAttribute('aria-pressed',String(repeatBattleTrack));
+  playerSeek.disabled = !duration;
+  playerSeek.max = String(duration);
+  playerSeek.value = String(current);
+  playerTime.textContent = `${seconds(current)} / ${duration ? seconds(duration) : '—'}`;
+}
+
+playerPlay.onclick = ()=>{
+  if(battleMusic.paused){ musicManuallyPaused = false; playBattleMusic(); }
+  else { musicManuallyPaused = true; battleMusic.pause(); }
+  syncBattlePlayer();
+};
+playerPrevious.onclick = ()=>fadeToBattleTrack(()=>{
+  if(battleHistoryIndex>0) loadBattleTrack(battleHistory[--battleHistoryIndex]);
+});
+playerNext.onclick = ()=>fadeToBattleTrack(nextBattleTrack);
+playerRepeat.onclick = ()=>{ repeatBattleTrack = !repeatBattleTrack; syncBattlePlayer(); };
+playerSeek.oninput = ()=>{ if(!playerSeek.disabled) battleMusic.currentTime = Number(playerSeek.value); };
+for(const event of ['timeupdate','loadedmetadata','playing','pause','emptied']){
+  battleMusic.addEventListener(event,syncBattlePlayer);
+}
+syncBattlePlayer();
+
 const effectsToggle = addAudioSetting('Efeitos sonoros', 'Golpes, habilidades e outros efeitos do jogo.', ()=>{
   setSoundEnabled(!soundEnabled);
+});
+
+const effectsSlider = volumeSlider.cloneNode();
+effectsSlider.value = String(effectsVolume);
+effectsSlider.setAttribute('aria-label','Volume dos efeitos sonoros');
+const effectsLabel = document.createElement('label');
+effectsLabel.append('Volume dos efeitos sonoros ',effectsSlider);
+audioSettings.append(effectsLabel);
+effectsSlider.addEventListener('input',()=>{
+  effectsVolume = Number(effectsSlider.value);
+  if(effectsOutput) effectsOutput.gain.value = soundEnabled ? effectsVolume : 0;
+  try{ localStorage.setItem(EFFECTS_VOLUME_KEY,String(effectsVolume)); }catch(e){}
 });
 
 function renderSoundEnabled(){
@@ -1532,7 +1918,7 @@ function renderSoundEnabled(){
 function setSoundEnabled(on){
   soundEnabled = on;
   saveAudioPreference(EFFECTS_PREFERENCE, on);
-  if(effectsOutput) effectsOutput.gain.value = on ? 1 : 0;
+  if(effectsOutput) effectsOutput.gain.value = on ? effectsVolume : 0;
   if(on) getAudioCtx();
   renderSoundEnabled();
 }
@@ -1543,7 +1929,6 @@ renderSoundEnabled();
 
 function updateBestWaveDisplay(){ const el = document.getElementById('best-wave-label'); if(el) el.textContent = bestWaveEver; }
 updateCoinBadge();
-refreshContinueCard();
 
 /* ============ SHOP ============ */
 // Adiciona um Stack User recém-comprado direto no time ativo (sem precisar de "ajustar equipe" separado).
@@ -1583,7 +1968,12 @@ function grantCatchUpJoin(champId){
 /* ============ BÊNÇÃOS ============ */
 // A cada 2 chefes derrotados (chefe duplo conta como 1), o jogador escolhe 1 de 3 bênçãos —
 // cada uma tem um lado bom e um lado ruim, sem exceção.
+const SOVEREIGNTY = 'soberania_rachadura';
+const RUPTURE_CURSE = 'rachadura_consumiu_voce';
+const RUPTURE_CURSE_MULTIPLIERS = Object.freeze({hp:2.5,attack:2,attackSpeed:1.5});
+const CORRUPTION_TICK = Symbol('absoluteCorruption');
 const BLESSINGS = {
+  [SOVEREIGNTY]:{name:'Soberania da Rachadura',icon:'✧',pro:'A corrupção já não é sua inimiga. Ela se curva diante de você.',con:'',hidden:true},
   furia_coletiva: {name:'Fúria Coletiva', icon:'⚔️', pro:'+15% de dano em todo o time', con:'-10% de vida máxima em todo o time'},
   passo_leve: {name:'Passo Leve', icon:'💨', pro:'+20% de velocidade de movimento e ataque em todo o time', con:'-15% de redução de dano em todo o time'},
   forja_barata: {name:'Bênção do Ferreiro', icon:'🔨', pro:'Itens combináveis custam 30% menos moedas pra montar', con:'+10% de dano recebido em todo o time'},
@@ -1592,6 +1982,18 @@ const BLESSINGS = {
   folego_extra: {name:'Fôlego Extra', icon:'❤️', pro:'+18% de vida máxima em todo o time', con:'-10% de velocidade de ataque em todo o time'},
 };
 let activeBlessings = []; // ids das bênçãos escolhidas nessa partida
+function showActiveRuptureBlessing(){
+  const blessing = BLESSINGS[SOVEREIGNTY];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rupture-outcome';
+  dialog.innerHTML = `<h2>Bênção ativa</h2><div class="champ-card"><div class="champ-name">${blessing.icon} ${blessing.name}</div>
+    <p>${blessing.pro}</p><p>Corrupção Absoluta · 5% do HP máximo por segundo; 2% em chefes.</p></div>
+    <form method="dialog"><button class="ghost-btn">Fechar</button></form>`;
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+document.getElementById('rupture-blessing')?.addEventListener('click',showActiveRuptureBlessing);
 let bossDefeatCount = 0;
 let bossCountedThisWave = false;
 let pendingBlessingChoice = false;
@@ -1627,7 +2029,7 @@ function championFirstCost(id){
 }
 
 function showBlessingChoice(onResolved){
-  const pool = Object.keys(BLESSINGS).filter(id=>!activeBlessings.includes(id));
+  const pool = Object.keys(BLESSINGS).filter(id=>!BLESSINGS[id].hidden && !activeBlessings.includes(id));
   if(pool.length===0){
     const taxCost = 500;
     const paid = Math.min(taxCost, coins);
@@ -1713,6 +2115,8 @@ function getMaxOwnedChamps(){ return MAX_OWNED_CHAMPS_BASE + teamExpansionTier; 
 const SPECIAL_PASSIVE_CHAMPS = ['ferrha','kael','terrus','gelida','raio','ima','shecry'];
 
 function renderShop(){
+  const notice = document.getElementById('shop-battle-purchase-note');
+  if(notice) notice.hidden = !battleActive;
   const el = document.getElementById('shop-cards');
   el.innerHTML = '';
   if(mode==='pve' && wave>=TEAM_EXPANSION_UNLOCK_WAVE && teamExpansionTier<TEAM_EXPANSION_COSTS.length){
@@ -1854,6 +2258,8 @@ const ITEM_CLASS_TAGS = {
 let currentItemFilter = 'todos';
 
 function renderItems(){
+  const notice = document.getElementById('items-battle-purchase-note');
+  if(notice) notice.hidden = !battleActive;
   const el = document.getElementById('item-cards');
   el.innerHTML = '';
   const sortedItemEntries = Object.entries(ITEM_CATALOG).filter(([id])=>{
@@ -1975,6 +2381,43 @@ function renderRecommended(){
 }
 
 /* ============ ROSTER VIEW ============ */
+const COMBAT_STANCES = {
+  standard: ['◈ Padrão','Mantém as prioridades e a movimentação originais.'],
+  aggressive: ['⚔ Agressiva','Prioriza inimigos com menos HP absoluto entre os que estão ao alcance.'],
+  defensive: ['⛨ Defensiva','Ataca ao alcance e espera até duas ações antes de sair da posição.'],
+  guard: ['◆ Proteção','Prioriza ameaças próximas de aliados feridos.'],
+  hunt: ['◎ Caçada','Prioriza inimigos com menor percentual de HP entre os candidatos alcançáveis.']
+};
+
+function combatStance(value){
+  return Object.hasOwn(COMBAT_STANCES,value) ? value : 'standard';
+}
+
+function appendStancePicker(card, champId, progress){
+  if(mode!=='pve') return;
+  const label = document.createElement('label');
+  label.className = 'champ-stats';
+  label.textContent = 'Postura de '+CHAMPION_CATALOG[champId].name+' ';
+  const select = document.createElement('select');
+  const description = document.createElement('div');
+  description.id = 'stance-description-'+champId;
+  select.setAttribute('aria-describedby',description.id);
+  for(const [id,[name]] of Object.entries(COMBAT_STANCES)) select.add(new Option(name,id));
+  select.value = combatStance(progress.stance);
+  select.disabled = battleActive;
+  description.textContent = COMBAT_STANCES[select.value][1];
+  select.addEventListener('click',event=>event.stopPropagation());
+  select.addEventListener('change',()=>{
+    if(battleActive){ select.value = combatStance(progress.stance); return; }
+    progress.stance = combatStance(select.value);
+    description.textContent = COMBAT_STANCES[progress.stance][1];
+    saveGameSnapshot();
+  });
+  label.addEventListener('click',event=>event.stopPropagation());
+  label.append(select,description);
+  card.append(label);
+}
+
 function renderRoster(){
   const el = document.getElementById('roster-cards');
   el.innerHTML = '';
@@ -1990,7 +2433,7 @@ function renderRoster(){
     for(let slot=0; slot<slotCount; slot++){
       const current = prog.itemIds[slot];
       const icon = current ? itemIconSVG(current, 20) : '';
-      const title = current ? ITEM_CATALOG[current].name : 'Slot vazio — arraste um item aqui';
+      const title = current ? ITEM_CATALOG[current].name : (mobileEquipMode ? 'Slot vazio — toque após selecionar o item' : 'Slot vazio — arraste um item aqui');
       slotsHtml += `<div class="equip-slot${current?' filled':''}" data-equip-slot="${id}" data-slot-index="${slot}" title="${title}">${icon}</div>`;
     }
     slotsHtml += '</div>';
@@ -2016,6 +2459,8 @@ function renderRoster(){
       <div class="champ-stats" style="margin-top:6px;">Itens (até 3): <strong style="color:var(--gold);">${equippedNames.length?equippedNames.join(', '):'Nenhum'}</strong>${prog.relicId?` · Relíquia: <strong style="color:var(--gold);">${ITEM_CATALOG[prog.relicId].name}</strong>`:''}</div>
       ${slotsHtml}
     `;
+    appendStancePicker(card,id,prog);
+    card.addEventListener('click', e=>equipSelectedOnCard(e, card));
     el.appendChild(card);
   });
   el.querySelectorAll('[data-equip-slot]').forEach(slotEl=>{
@@ -2065,6 +2510,11 @@ function equipItemFromDrag(itemId, champId, targetSlotEl){
     if(oldItemId) itemInventory[oldItemId] = (itemInventory[oldItemId]||0) + 1;
     itemInventory[itemId] -= 1;
     prog.itemIds[slot] = itemId;
+    const requirement = ITEM_CATALOG[itemId].effect?.appliesTo;
+    const ranged = CHAMPION_CATALOG[champId].range >= 2;
+    if((requirement==='melee' && ranged) || (requirement==='ranged' && !ranged)){
+      showAppToast('Equipado. Alguns efeitos deste item exigem outro alcance de ataque.');
+    }
     return true;
   }
   return false;
@@ -2080,7 +2530,7 @@ function buildEquipSlotsHtml(champId){
   for(let slot=0; slot<slotCount; slot++){
     const current = prog.itemIds[slot];
     const icon = current ? itemIconSVG(current, 18) : '';
-    const title = current ? ITEM_CATALOG[current].name : 'Slot vazio — arraste um item aqui';
+    const title = current ? ITEM_CATALOG[current].name : (mobileEquipMode ? 'Slot vazio — toque após selecionar o item' : 'Slot vazio — arraste um item aqui');
     html += `<div class="equip-slot${current?' filled':''}" data-equip-slot="${champId}" data-slot-index="${slot}" title="${title}">${icon}</div>`;
   }
   const relicIcon = prog.relicId ? itemIconSVG(prog.relicId, 16) : '▢';
@@ -2094,7 +2544,19 @@ function renderInventoryPanel(gridId){
   const grid = document.getElementById(gridId);
   if(!grid) return;
   grid.dataset.renderTarget = gridId==='position-inventory-grid' ? 'position' : 'roster';
+  if(selectedInventoryItem?.tileEl.parentElement===grid) selectedInventoryItem = null;
   grid.innerHTML = '';
+  if(gridId==='position-inventory-grid'){
+    document.querySelector('#screen-position .subtitle').textContent = mobileEquipMode
+      ? 'Para equipar, toque no item e depois em um slot compatível. Toque novamente no item para cancelar. Para posicionar, toque no Stack User e depois no hexágono.'
+      : 'Arraste um item até um slot para equipar. Para posicionar, selecione o Stack User e depois o hexágono.';
+  }
+  if(gridId==='inventory-grid'){
+    const instructions = grid.parentElement.querySelector('.subtitle');
+    if(instructions) instructions.textContent = mobileEquipMode
+      ? 'Toque no item e depois no personagem ou slot. Toque novamente no item para cancelar.'
+      : 'Arraste um item até um slot. Clique num slot equipado para retirar o item.';
+  }
   const entries = Object.entries(itemInventory).filter(([iid,count])=>count>0 && ITEM_CATALOG[iid]);
   if(entries.length===0){
     grid.innerHTML = '<div class="inv-empty-msg">Nenhum item livre no momento — compre na Loja.</div>';
@@ -2104,7 +2566,7 @@ function renderInventoryPanel(gridId){
     const tile = document.createElement('div');
     tile.className = 'inv-tile';
     tile.dataset.itemId = iid;
-    tile.title = ITEM_CATALOG[iid].name + ' — clique pra vender, ou arraste pra equipar';
+    tile.title = ITEM_CATALOG[iid].name + (mobileEquipMode ? ' — toque para selecionar ou cancelar' : ' — clique pra vender, ou arraste pra equipar');
     tile.innerHTML = itemIconSVG(iid, 24) + `<span class="inv-count">${count}</span>`;
     tile.addEventListener('pointerdown', (e)=> onInvTilePointerDown(e, iid, grid.dataset.renderTarget));
     grid.appendChild(tile);
@@ -2120,12 +2582,12 @@ const RELIC_SELL_XP = 30; // XP total dado ao vender uma relíquia de chefe, div
 
 let mobileEquipMode = false;
 let selectedInventoryItem = null; // { itemId, renderTargetKey } — usado só no modo celular
+setMobileEquipMode(readMobileEquipPreference()==='1', false);
 function onInvTileClickSelect(itemId, tileEl, renderTargetKey){
   if(selectedInventoryItem && selectedInventoryItem.itemId===itemId && selectedInventoryItem.tileEl===tileEl){
-    // tocou de novo no mesmo item já selecionado — cancela a seleção e abre a venda
+    // Um segundo toque cancela a seleção.
     selectedInventoryItem = null;
     document.querySelectorAll('.inv-tile.selected-for-equip').forEach(t=>t.classList.remove('selected-for-equip'));
-    openSellFlow(itemId);
     return;
   }
   document.querySelectorAll('.inv-tile.selected-for-equip').forEach(t=>t.classList.remove('selected-for-equip'));
@@ -2141,7 +2603,16 @@ function tryEquipSelectedItem(slotEl){
     selectedInventoryItem = null;
     renderFn();
   }
-  return equipped;
+  else showAppToast('Selecione um slot compatível com o equipamento.');
+  return true;
+}
+function equipSelectedOnCard(event, card){
+  if(!selectedInventoryItem || event.target.closest('.equip-slot')) return false;
+  const selector = ITEM_CATALOG[selectedInventoryItem.itemId].isRelic ? '[data-equip-relic]' : '[data-equip-slot]:not(.filled)';
+  const slot = card.querySelector(selector);
+  if(slot) return tryEquipSelectedItem(slot);
+  showAppToast('Selecione um slot compatível para substituir o equipamento.');
+  return true;
 }
 function onInvTilePointerDown(e, itemId, renderTargetKey){
   e.preventDefault();
@@ -2430,7 +2901,22 @@ function resetMatchProgression(){
   itemInventory = {};
 }
 
-const STARTER_CHOICES = ['voss','zeph','pyra','frosk'];
+const STACK_LAB_TEAMS = {
+  voltra:['voltra','ferrha','voss'],
+  raio:['raio','ferrha','voss'],
+  zeph:['zeph','ferrha','voss'],
+  pyra:['pyra','ferrha','voss'],
+  nyx:['nyx','ferrha','voss'],
+  ima:['ima','ferrha','voss'], imaSolo:['ima'],
+  vulkan:['vulkan','ferrha','voss'], nymara:['nymara','ferrha','voss'],
+  kairo:['kairo','ferrha','voss'], combined:['vulkan','nymara','kairo']
+};
+const STARTER_CHOICES = Object.hasOwn(STACK_LAB_TEAMS,stackLab) ? STACK_LAB_TEAMS[stackLab] : ['voss','zeph','pyra','frosk'];
+function seedStackLab(){
+  for(const id of STACK_LAB_TEAMS[stackLab] || []){
+    owned[id] = {stars:1,copies:0,level:1,xp:0,itemIds:id==='ferrha'||id==='kairo'?['manopla']:id==='voss'?['luneta']:[]};
+  }
+}
 let currentStarterChamp = 'ferrha';
 
 function openStarterPick(){
@@ -2456,9 +2942,11 @@ function openStarterPick(){
     card.querySelector('button').addEventListener('click', ()=>{
       currentStarterChamp = id;
       hardResetProgress();
+      if(invasionQaEnabled) owned[id].stance = combatStance(invasionQaParams.get('stance'));
       clearGameSnapshot();
       resetRoundTracking();
       resetMatchProgression();
+      seedStackLab();
       if(arenaExpanded){ arenaExpanded = false; RADIUS = 4; regenerateAllHexes(); }
       document.getElementById('confirm-team-btn').textContent = 'Confirmar';
       openTeamSelect('Monte seu time inicial (1 a 3 — pode crescer até 5 comprando na Loja)');
@@ -2591,7 +3079,10 @@ document.getElementById('mode-pvp').addEventListener('click', ()=>{ if(typeof wi
 let teamDraft = [];
 function openTeamSelect(title){
   const prefillSource = editingMidRunSide==='p2' ? teamP2 : teamP1;
-  teamDraft = editingMidRun ? [...prefillSource] : [];
+  const initialSoloTeam = mode==='pve' && !inMatch && owned[currentStarterChamp]
+    ? (STACK_LAB_TEAMS[stackLab] || [currentStarterChamp])
+    : [];
+  teamDraft = editingMidRun ? [...prefillSource] : initialSoloTeam;
   document.getElementById('teamselect-title').textContent = title;
   const cardsEl = document.getElementById('teamselect-cards');
   cardsEl.innerHTML = '';
@@ -3037,6 +3528,9 @@ function log(msg, cls){
 }
 
 function startNewWaveLog(waveNum){
+  stackEvents = [];
+  waveStartStats = structuredClone(matchStats);
+  waveStartedAt = performance.now();
   logHistory.push({wave:waveNum, lines:[]});
   while(logHistory.length>6) logHistory.shift();
   viewingWaveIndex = logHistory.length-1;
@@ -3090,7 +3584,7 @@ function makeUnit(id, team, champId, def, level, q, r, statOverride, stars, item
     frostburnActive: false, frostburnTimer: 0, shockedUntil: 0,
     iceUsed: false, ghostUntil: 0, ghostTargetId: null, stoneSkinUsed: false, barrierFollowupDone: false,
     gelidaRevivesUsed: 0, gelidaDmgBuffUntil: 0,
-    imaUsesLeft: 3,
+    imaUsesLeft: 3, domainUsesLeft: 3,
     comboUsed: false, comboActive: false, comboHitsDone: 0, comboTargetId: null, comboNextAt: 0, comboBaseDmg: 0, comboHpArmed: true,
     comboPhase: null, overloadUntil: 0,
     shecryUltUsed: false, shecryUltStartAt: 0, shecryUltUntil: 0, shecryShield: 0,
@@ -3302,7 +3796,7 @@ function renderPositionScreen(){
     chip.className = 'champ-card bg-'+def.element + (posSelectedChamp===cid ? ' selected' : '');
     chip.innerHTML = `<div class="champ-name">${def.name}</div><span class="champ-tag elem-${def.element}">${def.element.toUpperCase()}</span>${buildEquipSlotsHtml(cid)}`;
     chip.addEventListener('click', (e)=>{
-      if(e.target.closest('.equip-slot')) return; // clique num slot não seleciona pra posicionar
+      if(e.target.closest('.equip-slot') || equipSelectedOnCard(e, chip)) return;
       posSelectedChamp = (posSelectedChamp===cid ? null : cid);
       renderPositionScreen();
     });
@@ -3427,6 +3921,7 @@ document.getElementById('confirm-position-btn').addEventListener('click', confir
 document.getElementById('reset-position-btn').addEventListener('click', applyDefaultPositions);
 
 function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc2){
+  magneticDomain = null;
   units = [];
   let id = 0;
   const src1 = ownedSrc1 || owned;
@@ -3440,8 +3935,12 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
     const statOverride = computeUnitStats(def, prog);
     const slot = teamP1Positions[cid] || playerSlots[i] || playerSlots[playerSlots.length-1];
     units.push(makeUnit(id++, 'player', cid, def, prog.level, slot.q, slot.r, statOverride, prog.stars, effectiveItemIds(prog)));
+    if(stacksEnabled && !mode2p && cid==='ima') units[units.length-1].special = null;
+    units[units.length-1].stance = mode2p ? 'standard' : combatStance(prog.stance);
+    units[units.length-1].stanceWait = 0;
   });
   applySecretPassives(units.filter(u=>u.team==='player'));
+  if(stacksEnabled && !mode2p) applyFerromagneticBond(units);
 
   if(mode2p){
     playerIds2OrEnemies.forEach((cid,i)=>{
@@ -3458,6 +3957,22 @@ function buildTeams(playerIds1, playerIds2OrEnemies, mode2p, ownedSrc1, ownedSrc
       units.push(makeUnit(id++, 'enemy', cid, def, 1, enemySlots[i].q, enemySlots[i].r));
     });
   }
+}
+
+function applyFerromagneticBond(side){
+  const ima = side.find(unit=>unit.champId==='ima');
+  const ferrha = side.find(unit=>unit.champId==='ferrha');
+  if(!ima || !ferrha || ima.__polishFerrhaBond) return;
+  // The legacy tick uses these same flags, so it cannot apply the bonus twice.
+  ima.__polishFerrhaBond = true;
+  ferrha.__polishImaBond = true;
+  const previousMax = ima.maxhp;
+  ima.maxhp = Math.round(previousMax*1.15);
+  ima.hp += ima.maxhp-previousMax;
+  ima.atk = Math.round(ima.atk*1.25);
+  ima.speed = Math.round(ima.speed*1.18*100)/100;
+  ferrha.dmgReduction = Math.min(.80,(ferrha.dmgReduction||0)+.08);
+  log('Vínculo Ferromagnético: atributos ativos · três Domínios por onda.', 'hl');
 }
 
 // Passivas secretas entre duplas específicas — como as unidades são recriadas do zero a cada
@@ -3499,7 +4014,71 @@ function waveHpScale(waveNum){
   return base + 0.1*extra + 0.01*extra*extra;
 }
 
-function randomEnemyWave(waveNum){
+const ENEMY_CYCLIC_SPECIALS = {
+  lanca:{name:'Lança',range:'melee'},
+  perfuro:{name:'Perfuração',range:'ranged'},
+  rajada:{name:'Rajada',range:'ranged'},
+  congelamento:{name:'Congelamento',range:'any'},
+  cura:{name:'Cura',range:'any'}
+};
+
+function planEnemySpecials(picks, waveNum, enabled=enemySpecialsEnabled){
+  if(!enabled || waveNum<6) return picks;
+  const eligible = picks.filter(pick=>!pick.isBoss && !pick.isDisciple);
+  if(!eligible.length) return picks;
+  const rate = waveNum<=10 ? .1 : waveNum<=20 ? .2 : waveNum<=30 ? .3 : waveNum<=50 ? .4 : .5;
+  const quota = Math.max(1,Math.ceil(eligible.length*rate));
+  const slots = eligible.filter(pick=>!pick.scaled.special && !pick.borrowedChampPower);
+  const categories = [slots.filter(pick=>pick.scaled.range<=1),slots.filter(pick=>pick.scaled.range>1)];
+  const remaining = Math.min(slots.length,Math.max(0,quota-eligible.filter(pick=>pick.scaled.special).length));
+  for(let index=0;index<remaining;index++){
+    const primary = categories[index%categories.length];
+    const group = primary.length ? primary : categories.find(category=>category.length);
+    // Select near successive proportional positions, while rotating eligible categories.
+    const position = Math.min(group.length-1,Math.floor((index+.5)*group.length/remaining));
+    const [pick] = group.splice(position,1);
+    const range = pick.scaled.range>1 ? 'ranged' : 'melee';
+    const compatible = Object.entries(ENEMY_CYCLIC_SPECIALS)
+      .filter(([,special])=>special.range==='any' || special.range===range)
+      .map(([id])=>id);
+    const special = compatible[index%compatible.length];
+    pick.scaled.special = special;
+    pick.experimentalSpecial = special;
+  }
+  return picks;
+}
+
+function applyEnemySpecialPlan(unit, pick){
+  if(!pick.experimentalSpecial) return;
+  unit.special = pick.experimentalSpecial;
+  unit.experimentalSpecial = pick.experimentalSpecial;
+  unit.specialTelemetry = {activations:0, healing:0, control:[]};
+}
+
+function recordEnemySpecial(unit){
+  if(!unit.specialTelemetry) return;
+  unit.specialTelemetry.activations++;
+  log(`${unit.name} ativa ${ENEMY_CYCLIC_SPECIALS[unit.experimentalSpecial].name}.`,'sys');
+}
+
+function enemySpecialReport(planned){
+  return {
+    planned:planned.filter(pick=>pick.experimentalSpecial).length,
+    introduced:units.filter(unit=>unit.specialTelemetry).map(unit=>({
+      id:unit.id, enemy:unit.champId, skill:unit.experimentalSpecial, ...unit.specialTelemetry
+    }))
+  };
+}
+
+// Experimental schedule. Boss and disciple waves keep the regular generator.
+function campaignInvasion(waveNum){
+  if(!unifiedCampaign || invasionQaEnabled || isBossWave || waveNum<6 || waveNum%5!==1) return null;
+  if(waveNum<16) return {total:6,cap:3};
+  if(waveNum<31) return {total:10,cap:4};
+  return {total:14,cap:6};
+}
+
+function randomEnemyWave(waveNum, invasionPlan=null){
   const keys = Object.keys(ENEMY_CATALOG).filter(k=>k!=='eco_rachadura'); // exclusivo da onda 60, nunca sorteado à toa
   let count, boostThisWave;
   lastWaveEvent = 'none';
@@ -3583,7 +4162,7 @@ function randomEnemyWave(waveNum){
   }
 
   const picks = [];
-  for(let i=0;i<count;i++) picks.push(keys[Math.floor(Math.random()*keys.length)]);
+  for(let i=0;i<(invasionPlan?.total ?? count);i++) picks.push(keys[Math.floor(Math.random()*keys.length)]);
   const boostIndex = boostThisWave ? Math.floor(Math.random()*picks.length) : -1;
   const starChance = waveNum<=4 ? 0 : (waveNum>30 ? 0.55 : (waveNum>15 ? 0.35 : 0.20));
   const starRollIndex = Math.random()<starChance ? Math.floor(Math.random()*picks.length) : -1;
@@ -3591,7 +4170,7 @@ function randomEnemyWave(waveNum){
   const starRollLevel = (waveNum>15 && Math.random()<threeStarChance) ? 3 : 2;
   const SU_POWERS_POOL = ['lanca','ima','perfuro','rajada','furia','couraca','explosao','chuva','congelamento'];
   const CHAMP_POWERS_POOL = ['kael','ferrha','terrus','raio'];
-  return picks.map((k,i)=>{
+  return planEnemySpecials(picks.map((k,i)=>{
     const base = ENEMY_CATALOG[k];
     // Onda 1 é bem mais fraca (20% do dano base e 65% da vida); depois disso o dano sobe aos poucos,
     // e a partir da onda 10 acelera de leve e sem saltos pra não ficar fraco demais no longo prazo.
@@ -3628,14 +4207,16 @@ function randomEnemyWave(waveNum){
       key:k, boosted:i===boostIndex, twoStar:hasStarRoll, borrowedChampPower:enemyBorrowedChampPower,
       scaled:{...base, hp:Math.round(base.hp*hpScale), atk:scaledAtk, stars:enemyStars, special:enemySpecial}
     };
-  });
+  }),waveNum);
 }
 
 function startPveRun(){
+  ruptureState = {version:1,status:'idle'};
   setMenuLocked(true);
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
   matchStats = {};
+  waveReports = [];
   inMatch = true;
   currentEnemyCount = 3;
   activeBlessings = [];
@@ -3657,8 +4238,53 @@ function startPveRun(){
   ENEMY_TEMP = {}; wavePicks.forEach(w=>ENEMY_TEMP[w.key]=w.scaled);
   logHistory = [];
   startNewWaveLog(1);
-  buildTeams(teamP1, wavePicks.map(w=>w.key), false);
-  applyTempEnemyStats(wavePicks);
+  invasion = null;
+  if(invasionQaEnabled){
+    const keys = enemySpecialsEnabled || invasionFixture || stackLab ? ['ktul','sylv'] : ['ktul'];
+    const plan = Array.from({length:50},(_,index)=>{
+      const key = keys[index%keys.length];
+      return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
+    });
+    const requestedWave = Math.trunc(Number(invasionQaParams.get('specialWave')));
+    const distributionWave = Math.min(60,Math.max(1,requestedWave || 20));
+    invasion = {total:plan.length,spawned:0,cap:invasionQaCap,plan:planEnemySpecials(plan,distributionWave,enemySpecialsEnabled || !!stackLab)};
+    if(enemySpecialsEnabled && (invasionFixture==='heal' || invasionFixture==='heal-full')){
+      const assigned = plan.find(pick=>pick.experimentalSpecial);
+      if(assigned && assigned!==plan[0]){
+        delete assigned.experimentalSpecial;
+        assigned.scaled.special = null;
+      }
+      plan[0].experimentalSpecial = 'cura';
+    }
+
+    buildTeams(teamP1, [], false);
+    if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain'){
+      const ima = units.find(unit=>unit.champId==='ima');
+      ima.atk = 100;
+      ima.actionTimer = 60000;
+      for(const ally of units.filter(unit=>unit!==ima)) ally.actionTimer = 60000;
+    }
+    if(STACK_LAB_TEAMS[stackLab]){
+      Object.assign(plan[0],{experimentalSpecial:'congelamento'});
+      Object.assign(plan[1],{experimentalSpecial:'perfuro'});
+    }
+    fillInvasion();
+    configureCharacterLab();
+    if(stackLab==='nymara' || stackLab==='combined'){
+      const ally = units.find(unit=>unit.team==='player' && unit.champId!=='nymara');
+      if(ally) applyCC(ally,1600,'gelo',units.find(unit=>unit.team==='enemy'),'freeze');
+    }
+    if(invasionFixture==='win'){
+      for(const unit of units.filter(unit=>unit.team==='player')){
+        unit.hp = unit.maxhp = 5000;
+        unit.atk = 100;
+      }
+    }
+    log('Cenário QA de invasão: 50 inimigos, limite '+invasion.cap+' simultâneos.', 'sys');
+  } else {
+    buildTeams(teamP1, wavePicks.map(w=>w.key), false);
+    applyTempEnemyStats(wavePicks);
+  }
   log(`Onda 1 iniciada!`, 'sys');
   logReinforcements(wavePicks, 1);
   checkDuoBanter(teamP1, banterNextRoundPve, wave);
@@ -3673,7 +4299,7 @@ function startPveRun(){
     hasSeenBattleTutorial = true;
     setTimeout(()=> startGuidedTutorial(TUTORIAL_STEPS_BATTLE), 400);
   }
-  saveGameSnapshot();
+  lastWonWave = 0;
 }
 const BORROWED_POWER_NAMES = {
   lanca: 'lança da Ferrha', ima: 'magnetização da Ímã', perfuro: 'perfuração da Voss', rajada: 'rajada da Nyx',
@@ -3719,9 +4345,18 @@ let corruptedIdCounter = 90000;
 // Criaturas neutras que emergem da Rachadura depois da onda 15 — atacam jogador E inimigos, sem lado nenhum.
 // Como team:'corrupted' é diferente tanto de 'player' quanto de 'enemy', o sistema normal de alvo
 // (que já escolhe qualquer unidade de time diferente) já faz elas brigarem com todo mundo sozinho.
-function spawnCorruptedCreatures(waveNum){
-  if(waveNum<=15) return;
-  const count = Math.min(8, Math.floor((waveNum-14)/1.5));
+function applyRuptureCurse(unit){
+  if(ruptureState.curse!==RUPTURE_CURSE || unit.ruptureCursed || unit.team==='player' || unit.element!=='corrupted') return;
+  unit.hp *= RUPTURE_CURSE_MULTIPLIERS.hp;
+  unit.maxhp *= RUPTURE_CURSE_MULTIPLIERS.hp;
+  unit.atk *= RUPTURE_CURSE_MULTIPLIERS.attack;
+  unit.ruptureAttackSpeed = RUPTURE_CURSE_MULTIPLIERS.attackSpeed;
+  unit.ruptureCursed = true;
+}
+
+function spawnCorruptedCreatures(waveNum,fixtureCount=0){
+  if(waveNum<=15 && !fixtureCount) return;
+  const count = fixtureCount || Math.min(8, Math.floor((waveNum-14)/1.5));
   if(count<=0) return;
   const occ = occupiedMap();
   let centerHexes = allHexes.filter(h=>Math.abs(h.q)<=2 && !isBlockedTile(h) && occ[hexKey(h)]===undefined);
@@ -3731,11 +4366,12 @@ function spawnCorruptedCreatures(waveNum){
     if(centerHexes.length===0) break;
     const idx = Math.floor(Math.random()*centerHexes.length);
     const h = centerHexes.splice(idx,1)[0];
-    const waveScale = 1 + (waveNum-15)*0.06;
+    const waveScale = 1 + Math.max(0,waveNum-15)*0.06;
     // hordas: morrem rápido (menos vida), mas causam bastante dano — e explodem ao morrer
     const statOverride = { hp: Math.round(85*waveScale), atk: Math.round(23*waveScale), range: 1, speed: 1.1, dmgReduction: 0 };
     const def = {name:'Devorador', element:'corrupted', hp:statOverride.hp, atk:statOverride.atk, range:1, speed:1.1};
     const u = makeUnit(corruptedIdCounter++, 'corrupted', 'devorador', def, 1, h.q, h.r, statOverride, 1, []);
+    applyRuptureCurse(u);
     u.spawnPortalUntil = now + 900;
     u.actionTimer = 900; // fica "emergindo" do portal antes de poder agir
     units.push(u);
@@ -3749,15 +4385,20 @@ function spawnCorruptedCreatures(waveNum){
 }
 
 let ENEMY_TEMP = {};
+let plannedSpecialPicks = [];
 function applyTempEnemyStats(wavePicks){
+  plannedSpecialPicks = wavePicks;
   wavePicks.forEach((w,i)=>{
     const u = units.filter(x=>x.team==='enemy')[i];
     if(u){
       u.hp = w.scaled.hp; u.maxhp = w.scaled.hp; u.atk = w.scaled.atk; u.isBoss = !!w.isBoss;
       u.stars = w.scaled.stars || 1;
       u.special = w.scaled.special || null;
+      applyEnemySpecialPlan(u,w);
       u.borrowedChampPower = w.borrowedChampPower || null;
+      u.isDisciple = !!w.isDisciple;
       u.isWave60Boss = !!w.isWave60Boss;
+      applyRuptureCurse(u);
       if(u.isWave60Boss){
         const now = performance.now();
         u.ecoBlastAt = now + 3000;
@@ -3853,27 +4494,57 @@ function endPvpRoundAndContinue(){
 
 /* ============ SALVAR / CONTINUAR PARTIDA (Contra Bot) ============ */
 // Salva só em pontos seguros (início de cada onda) — não tenta gravar o estado vivo de uma luta em andamento.
-const SAVE_KEY = 'ferroLancaSave_v1';
+const SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalSave_v1');
+const PREP_SAVE_KEY = experimentalStorageKey('ferroLancaExperimentalPrep_v2');
+let safePrep = false;
+let lastWonWave = 0;
+window.addEventListener('pagehide', ()=>saveGameSnapshot());
 
 function saveGameSnapshot(){
-  if(mode!=='pve') return;
+  if(mode!=='pve' || !safePrep || invasionQaEnabled) return;
   const snapshot = {
-    wave, teamP1, owned, coins, itemInventory, teamP1Positions,
+    wave: lastWonWave + 1, lastWonWave, teamP1, owned, coins, itemInventory, teamP1Positions,
     currentStarterChamp, totalCoinsThisRun, bestWaveEver, arenaExpanded, RADIUS, teamExpansionTier,
-    activeBlessings, bossDefeatCount, extraSlotChampIds,
+    activeBlessings, bossDefeatCount, extraSlotChampIds, matchStats, waveReports,
+    ruptureState,
+    currentEnemyCount, jedegarProgress, banterNextRoundPve,
+    newcomerChamps:[...newcomerChamps], activeXpDebuffs,
+    pendingXpDebuffChamp, matchAchievements:[...matchAchievements],
   };
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
+  try{ localStorage.setItem(PREP_SAVE_KEY, JSON.stringify(snapshot)); }catch(e){}
+}
+
+// These tokens were saved by main's late-game module. The module registers their
+// definitions asynchronously, after the continue card first checks storage.
+const LEGACY_BLESSING_IDS = [
+  'sede_forja','vidro_vivo','ultimo_de_pe','aposta_rachadura','tempestade_caotica','sangue_no_chao',
+  'ritmo_quebrado','pacto_gigante','forge_atk','forge_hp','forge_speed','forge_wild','forge_wild_atk',
+  'forge_wild_hp','forge_wild_speed','forge_wild_enemy','blessing_reroll_spent','rupture_sem_freio',
+  'rupture_fome','rupture_titas','rupture_ouro_maldito','rupture_instavel','rupture_ultimo'
+];
+function snapshotCatalogs(){
+  return {
+    items:ITEM_CATALOG, achievements:ACHIEVEMENTS, enemies:ENEMY_CATALOG, specials:ENEMY_CYCLIC_SPECIALS,
+    stances:COMBAT_STANCES, blessings:{...Object.fromEntries(LEGACY_BLESSING_IDS.map(id=>[id,true])),...BLESSINGS}
+  };
 }
 
 function loadGameSnapshot(){
   try{
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  }catch(e){ return null; }
+    if(invasionQaEnabled) return null;
+    const catalogs = snapshotCatalogs();
+    if(officialDistribution) window.FerroSaveCompat.migrateOfficialSnapshot(localStorage,CHAMPION_CATALOG,catalogs);
+    return window.FerroSaveCompat.decode(localStorage.getItem(PREP_SAVE_KEY),CHAMPION_CATALOG,catalogs);
+  }catch(error){
+    console.warn('Preparação não carregada; os dados de origem foram preservados.',error);
+    return null;
+  }
 }
 
 function clearGameSnapshot(){
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  safePrep = false;
+  if(invasionQaEnabled) return;
+  try{ localStorage.removeItem(PREP_SAVE_KEY); localStorage.removeItem(SAVE_KEY); }catch(e){}
   refreshContinueCard();
 }
 
@@ -3892,9 +4563,24 @@ function refreshContinueCard(){
 function resumeSavedGame(){
   const snap = loadGameSnapshot();
   if(!snap) return;
+  const equipment = [...Object.keys(snap.itemInventory),...Object.values(snap.owned).flatMap(progress=>progress.itemIds.filter(Boolean))];
+  if(equipment.some(id=>!Object.hasOwn(ITEM_CATALOG,id))){
+    showAppToast('Esta preparação usa equipamentos indisponíveis. O save foi mantido.',7000);
+    return;
+  }
   if(typeof window.stopIntroMusic === 'function') window.stopIntroMusic();
   mode = 'pve'; testMode = false; TEAM_MAX = 3;
   wave = snap.wave;
+  lastWonWave = snap.lastWonWave;
+  ruptureState = snap.ruptureState?.version===1 ? snap.ruptureState : {version:1,status:'idle'};
+  safePrep = true;
+  currentEnemyCount = snap.currentEnemyCount ?? 3;
+  jedegarProgress = snap.jedegarProgress || {};
+  banterNextRoundPve = snap.banterNextRoundPve || {};
+  newcomerChamps = new Set(snap.newcomerChamps || []);
+  activeXpDebuffs = snap.pendingXpDebuffChamp ? [snap.pendingXpDebuffChamp] : snap.activeXpDebuffs || [];
+  pendingXpDebuffChamp = null;
+  matchAchievements = new Set(snap.matchAchievements || []);
   teamP1 = snap.teamP1;
   owned = snap.owned;
   coins = snap.coins;
@@ -3921,10 +4607,15 @@ function resumeSavedGame(){
   updateBestWaveDisplay();
   document.getElementById('quit-battle-btn').style.display = 'none';
   document.getElementById('view-summary-btn').style.display = 'none';
-  matchStats = {};
+  matchStats = snap.matchStats || {};
+  waveReports = snap.waveReports || [];
   setupArenaForRound(wave);
   scheduleNextFracture(performance.now());
   document.getElementById('roundinfo').textContent = `Onda ${wave} — ${BIOME_LABELS[currentBiome]} — ${WEATHER_LABELS[currentWeather]}`;
+  if(ruptureEnabled && ruptureState.status==='pending'){
+    showRuptureDecision();
+    return;
+  }
   const defaultSlots = getPlayerZoneSlots();
   openPositionSelect(teamP1, 'left', defaultSlots, `Continuando de onde parou (Onda ${wave})`, (positions)=>{
     teamP1Positions = positions;
@@ -3946,44 +4637,8 @@ function hardResetProgress(){
 }
 
 function quitToMenu(){
-  if(mode!=='pve'){ actuallyQuitToMenu(); return; }
-  const overlay = document.getElementById('post-record-overlay');
-  const detailEl = document.getElementById('post-record-detail');
-  detailEl.textContent = `Onda ${wave} — maior onda geral: ${Math.max(wave, bestWaveEver)}. Seu time e itens aparecem no Placar pra todo mundo ver.`;
-  overlay.classList.add('show');
-  const yes = document.getElementById('post-record-yes');
-  const no = document.getElementById('post-record-no');
-  let record = null;
-  yes.textContent='Sim, postar';
-  no.textContent='Não';
-  yes.disabled=false;
-  no.disabled=false;
-  yes.onclick = async ()=>{
-    yes.disabled=true;
-    no.disabled=true;
-    yes.textContent='Publicando...';
-    try{
-      checkWaveRecord(wave);
-      if(!record) record=queueMyResult();
-      await postMyResult(record);
-      overlay.classList.remove('show');
-      actuallyQuitToMenu();
-      showScreen('leaderboard');
-      showAppToast('Recorde da onda '+record.payload.maxWave+' publicado!',6000);
-    }catch(e){
-      const saved = record && persistPendingRecords();
-      detailEl.textContent = publicationError(e)+(saved?' Resultado salvo neste navegador; você pode tentar novamente agora ou no Placar.':' Não foi possível salvar o envio localmente. Tente novamente antes de sair.');
-      yes.textContent='Tentar novamente';
-      no.textContent='Sair sem confirmar';
-    }finally{
-      yes.disabled=false;
-      no.disabled=false;
-    }
-  };
-  no.onclick = ()=>{
-    overlay.classList.remove('show');
-    actuallyQuitToMenu();
-  };
+  if(mode==='pve') checkWaveRecord(wave);
+  actuallyQuitToMenu();
 }
 function actuallyQuitToMenu(){
   stopBattleMusic();
@@ -4008,36 +4663,102 @@ document.getElementById('view-summary-btn').addEventListener('click', ()=>{
   showScreen('summary');
 });
 
+function buildMatchReport(result='defeat'){
+  const ranking = Object.entries(matchStats)
+    .filter(([champId])=>CHAMPION_CATALOG[champId])
+    .sort(([, a], [, b])=>b.damageDealt - a.damageDealt)
+    .map(([champId, stats])=>({
+      champId,
+      name: CHAMPION_CATALOG[champId].name,
+      damageDealt: stats.damageDealt,
+      damageTaken: stats.damageTaken,
+      damageMitigated: stats.damageMitigated ?? null,
+      healingReceived: stats.healingReceived ?? 0,
+      selfHealing: stats.selfHealing ?? 0,
+      healingDone: stats.healingDone ?? 0,
+      kills: stats.kills,
+      deaths: stats.deaths || 0,
+      corruptionAffected: stats.corruptionAffected || 0,
+      corruptionDamage: stats.corruptionDamage || 0,
+      corruptionKills: stats.corruptionKills || 0
+    }));
+  return {
+    version: GAME_VERSION,
+    build: EXPERIMENTAL_BUILD,
+    ...(unifiedCampaign ? {campaign:'unified'} : {}),
+    lastWonWave,
+    ...(stacksEnabled ? {combustionVariant:combustionSplash?'splash':'direct'} : {}),
+    waves: waveReports,
+    ...(ruptureEnabled ? {rupture:ruptureState} : {}),
+    result,
+    wave,
+    bestWave: bestWaveEver,
+    team: buildMyTeamSnapshot(),
+    blessings: activeBlessings,
+    achievements: [...matchAchievements],
+    bossesDefeated: bossDefeatCount,
+    ranking
+  };
+}
+
+function downloadMatchReport(report, filename){
+  const blob = new Blob([JSON.stringify(report, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || `ferro-e-lanca-onda-${report.wave}.json`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
 function renderMatchSummary(){
-  document.getElementById('summary-headline').textContent = `Você chegou até a onda ${wave} — melhor onda geral: ${bestWaveEver}`;
-  const entries = Object.entries(matchStats).filter(([champId])=>CHAMPION_CATALOG[champId]);
-  entries.sort((a,b)=> b[1].damageDealt - a[1].damageDealt);
-  const mvpId = entries.length ? entries[0][0] : null;
+  const report = buildMatchReport();
+  document.getElementById('summary-headline').textContent =
+    `Derrota na onda ${report.wave}`
+    + ` · Última onda normal vencida: ${report.lastWonWave} · Melhor onda alcançada: ${report.bestWave}`;
   const tableEl = document.getElementById('summary-table');
-  if(entries.length===0){
-    tableEl.innerHTML = `<div class="champ-stats">Nenhum combate registrado.</div>`;
-    return;
+  const maxDamage = report.ranking[0]?.damageDealt || 1;
+  tableEl.innerHTML = report.ranking.length ? report.ranking.map((stats, index)=>`
+    <details style="padding:10px 0;border-bottom:1px solid #3a3f47;">
+      <summary style="cursor:pointer;color:var(--gold);">${index + 1}. ${stats.name} — ${stats.damageDealt} de dano</summary>
+      <meter aria-label="Dano causado em relação ao primeiro lugar" min="0" max="${maxDamage}"
+        value="${stats.damageDealt}" style="width:100%;accent-color:var(--ember);"></meter>
+      <div class="champ-stats">Dano recebido: ${stats.damageTaken} · Mitigado registrado: ${stats.damageMitigated ?? 'sem dados'} · Abates: ${stats.kills} · Mortes: ${stats.deaths}</div>
+      <div class="champ-stats">Cura recebida: ${stats.healingReceived} · Autocura: ${stats.selfHealing} · Cura de suporte: ${stats.healingDone}</div>
+      ${stats.corruptionAffected ? `<div class="champ-stats">Corrupção Absoluta · Dano: ${formatCorruptionDamage(stats.corruptionDamage)} · Afetados: ${stats.corruptionAffected} · Abates: ${stats.corruptionKills}</div>` : ''}
+    </details>`).join('') : '<div class="champ-stats">Nenhum combate registrado.</div>';
+  const encounter = report.rupture?.encounter;
+  if(encounter){
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = 'Confronto especial · A Ruptura';
+    const overview = document.createElement('p');
+    overview.textContent = `${report.rupture.status==='victory'?'Vitória':'Derrota'} · ${encounter.spawned}/${encounter.planned} entradas · ${report.rupture.reward ?? 0} moedas`
+      + (report.rupture.blessing ? ' · Soberania da Rachadura' : report.rupture.curse ? ' · A Rachadura Consumiu Você' : '');
+    section.append(heading,overview);
+    for(const [id,stats] of Object.entries(encounter.stats)){
+      const line = document.createElement('p');
+      line.textContent = `${CHAMPION_CATALOG[id]?.name || id} · Dano: ${stats.damageDealt ?? 0} · Recebido: ${stats.damageTaken ?? 0} · Mitigado: ${stats.damageMitigated ?? 0} · Abates: ${stats.kills ?? 0} · Mortes: ${stats.deaths ?? 0}`;
+      section.append(line);
+    }
+    tableEl.append(section);
   }
-  tableEl.innerHTML = `
-    <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 0.8fr 0.8fr;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--steel);padding:0 6px 6px;border-bottom:1px solid #3a3f47;">
-      <div>Stack User</div><div>Dano causado</div><div>Dano recebido</div><div>Abates</div><div>Mortes</div>
-    </div>
-    ${entries.map(([champId,s])=>{
-      const def = CHAMPION_CATALOG[champId];
-      const isMvp = champId===mvpId;
-      return `<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 0.8fr 0.8fr;gap:6px;align-items:center;padding:8px 6px;border-bottom:1px solid #2a2e35;${isMvp?'background:rgba(232,194,80,0.08);':''}">
-        <div style="font-family:'Oswald',sans-serif;color:${isMvp?'var(--gold)':'#eae4d8'};">${isMvp?'★ ':''}${def.name}</div>
-        <div style="color:var(--ember);">${s.damageDealt}</div>
-        <div style="color:var(--steel);">${s.damageTaken}</div>
-        <div style="color:#7fd49a;">${s.kills}</div>
-        <div style="color:${s.deaths>0?'#c94d3d':'var(--steel)'};">${s.deaths||0}</div>
-      </div>`;
-    }).join('')}
-  `;
+  const download = document.createElement('button');
+  download.type = 'button';
+  download.className = 'ghost-btn';
+  download.style.marginTop = '12px';
+  download.textContent = 'Baixar relatório JSON';
+  download.onclick = ()=>downloadMatchReport(report);
+  tableEl.append(download);
 }
 
 /* ============ BATTLE LOGIC ============ */
-function occupiedMap(){ const m={}; units.filter(u=>u.alive).forEach(u=>m[hexKey(u)]=u.id); return m; }
+function occupiedMap(){
+  const occupied = {};
+  units.filter(u=>u.alive).forEach(u=>occupied[hexKey(u)]=u.id);
+  for(const unit of magneticDomain?.pair || []) occupied[hexKey(unit)] = unit.id;
+  return occupied;
+}
 
 function nearestEnemy(u){
   const enemies = units.filter(o=>o.alive && o.team!==u.team);
@@ -4111,6 +4832,13 @@ function checkPortalTeleport(u){
 // BFS pathfinding: finds the first step from `start` toward a hex within `rangeNeeded`
 // of `goal`, routing around occupied tiles (so a hero won't just stand still behind an ally).
 function findPathStep(start, goal, rangeNeeded, occ){
+  if(!frameCaptureActive) return searchPathStep(start,goal,rangeNeeded,occ);
+  const startAt = performance.now();
+  try{ return searchPathStep(start,goal,rangeNeeded,occ); }
+  finally{ framePathMs += performance.now()-startAt; framePathCalls++; }
+}
+
+function searchPathStep(start, goal, rangeNeeded, occ){
   const startKey = hexKey(start);
   const visited = new Set([startKey]);
   const queue = [{h:start, first:null}];
@@ -4214,6 +4942,7 @@ function emberBaseDmg(u){
 }
 // ---- Raio: combo elétrico de 8 golpes (empurra, teleporta do lado do alvo, bate, repete) ----
 function triggerComboUltimate(unit, attacker){
+  if(unit.overloadRecovery>0) return;
   unit.comboActive = true;
   unit.comboHitsDone = 0;
   let target = (attacker && attacker.alive && attacker.team!==unit.team) ? attacker : null;
@@ -4269,7 +4998,7 @@ function updateComboState(){
         const it = ITEM_CATALOG[iid];
         return it && it.effect && (it.effect.atkFlat || it.effect.atkPct);
       });
-      dmg = Math.round(u.comboBaseDmg * 10 * missingBonus * (hasDmgItem ? 1.10 : 1));
+      dmg = Math.round(u.comboBaseDmg * (stacksEnabled && u.champId==='raio' && u.team==='player' ? 5 : 10) * missingBonus * (hasDmgItem ? 1.10 : 1));
     }
     applyDamage(source, target, dmg, isFinal ? '⚡FINAL' : '⚡', true);
     spawnCastEffect(target.rx, target.ry, '#f5e663');
@@ -4303,6 +5032,25 @@ function updateComboState(){
 }
 
 function finishRaioCombo(u, now){
+  if(stacksEnabled && u.champId==='raio' && u.team==='player'){
+    u.comboActive = false;
+    u.comboPhase = null;
+    u.overloadRecovery = 5000;
+    const before = u.hp;
+    u.hp = Math.min(u.maxhp,u.hp+Math.round(u.maxhp*.6));
+    const heal = u.hp - before;
+    if(window.FerroSupportStats){
+      window.FerroSupportStats.recordHeal(u,u,heal);
+    } else if(heal>0){
+      const stats = ensureMatchStats(u.champId);
+      stats.healingReceived = (stats.healingReceived ?? 0) + heal;
+      stats.selfHealing = (stats.selfHealing ?? 0) + heal;
+    }
+    recordStackEvent('raio-overload',{heal,durationMs:5000});
+    log('Raio entra em Sobrecarga e fica vulnerável por 5 segundos.','hl');
+    spawnCastEffect(u.rx,u.ry,'#f5e663');
+    return;
+  }
   if(u.hp/u.maxhp <= 0.03){
     spawnFloatText(u.rx, u.ry-40, 'SOBRECARREGANDO', '#f5e663');
     const raioLowPhrase = randomPhrase('raio_low');
@@ -4405,7 +5153,7 @@ function updateEmberEvents(){
         if(t.hp<=0){
           t.hp=0; t.alive=false;
           log(`${t.name} vaporizou!`, 'sys');
-          if(t.team==='player'){ roundDeaths.push(t.name); ensureMatchStats(t.champId).deaths++; }
+          if(t.team==='player'){ roundDeaths.push(t.name); recordMatchDeath(t); }
         }
       }
     }
@@ -4626,7 +5374,75 @@ function spawnCastEffect(x,y,color){
   castEffects.push({x,y,color,age:0,life:450});
 }
 
+let combustionBlastActive = false;
+
+function applyCombustion(unit,target,origin){
+  if(!stacksEnabled || unit.champId!=='pyra' || unit.team!=='player' || !target.alive || target.inMagneticDomain) return;
+  const action = target.combustion ? 'refresh' : 'apply';
+  const source = {id:unit.id,champId:unit.champId,name:unit.name,team:unit.team,element:unit.element,alive:false};
+  target.combustion = {source,remaining:3000,nextTick:2000,damage:Math.max(1,Math.round(unit.atk*.18)),blast:Math.max(1,Math.round(unit.atk*.45))};
+  recordStackEvent('pyra-combustion',{source:unit.id,target:target.id,origin,action});
+}
+
+function updateCombustion(unit,dt){
+  const burn = unit.combustion;
+  if(!burn) return;
+  burn.remaining -= dt;
+  while(unit.alive && burn.nextTick>=0 && burn.nextTick>=burn.remaining){
+    burn.nextTick -= 1000;
+    const before = unit.hp;
+    applyDamage(burn.source,unit,burn.damage,'COMBUSTÃO');
+    recordStackEvent('pyra-tick',{source:burn.source.id,target:unit.id,damage:Math.max(0,before-unit.hp)});
+  }
+  if(burn.remaining<=0) unit.combustion = null;
+}
+
+function explodeCombustion(unit){
+  const burn = unit.combustion;
+  unit.combustion = null;
+  if(!burn || combustionBlastActive) return;
+  combustionBlastActive = true;
+  try{
+    for(const enemy of units.filter(other=>other.alive && other.team!==burn.source.team && hexDistance(other,unit)<=1)){
+      const before = enemy.hp;
+      applyDamage(burn.source,enemy,burn.blast,'EXPLOSÃO');
+      recordStackEvent('pyra-blast',{source:burn.source.id,trigger:unit.id,target:enemy.id,damage:Math.max(0,before-enemy.hp)});
+    }
+  } finally { combustionBlastActive = false; }
+}
+
+function markAbsoluteCorruption(attacker,target){
+  if(mode!=='pve' || invasion?.rupture || !hasBlessing(SOVEREIGNTY) || target.absoluteCorruption ||
+    attacker.team!=='player' || attacker.alive===false || !Object.hasOwn(CHAMPION_CATALOG,attacker.champId) ||
+    (target.team!=='enemy' && target.team!=='corrupted')) return;
+  target.absoluteCorruption = {
+    msToTick:1000,
+    source:{team:'player',champId:attacker.champId,name:attacker.name,element:'corrupted',alive:false,itemIds:[]}
+  };
+  const stats = ensureMatchStats(attacker.champId);
+  stats.corruptionAffected = (stats.corruptionAffected || 0)+1;
+  log(`${attacker.name} aplica Corrupção Absoluta em ${target.name}.`,'hl');
+}
+
+function formatCorruptionDamage(amount){
+  return String(Number(amount.toFixed(2)));
+}
+
+function updateAbsoluteCorruption(target,dt){
+  const effect = target.absoluteCorruption;
+  if(!effect || !target.alive) return;
+  effect.msToTick -= dt;
+  while(effect.msToTick<=0 && target.alive){
+    effect.msToTick += 1000;
+    const rate = target.isBoss || target.isWave60Boss ? 0.02 : 0.05;
+    applyCoreDamage(effect.source,target,target.maxhp*rate,CORRUPTION_TICK,true);
+  }
+}
+
 function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
+  const corruptionTick = tag===CORRUPTION_TICK;
+  if(corruptionTick && !target.alive) return;
+  if((attacker.inMagneticDomain || target.inMagneticDomain) && !resolvingDomainHit) return;
   const now = performance.now();
   if(target.element==='vento' && !ignoreDefense && target.alive){
     const lowHp = target.hp/target.maxhp < 0.40;
@@ -4637,14 +5453,15 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       return;
     }
   }
-  const mult = elemMultiplier(attacker.element, target.element);
-  let dmg = Math.round(baseDmg * mult * jedegarAuraMultiplier(attacker) * (attacker.jedegarDeathBuffUntil && now < attacker.jedegarDeathBuffUntil ? 1.25 : 1) * (attacker.shavaSecretBonus ? 1.15 : 1) * (attacker.shavaWeakenUntil && now < attacker.shavaWeakenUntil ? 0.75 : 1));
-  if(countItem(attacker,'furia_crescente')>0 && Math.random()<0.18){
+  const mult = corruptionTick ? 1 : elemMultiplier(attacker.element, target.element);
+  let dmg = corruptionTick ? baseDmg : Math.round(baseDmg * mult * jedegarAuraMultiplier(attacker) * (attacker.jedegarDeathBuffUntil && now < attacker.jedegarDeathBuffUntil ? 1.25 : 1) * (attacker.shavaSecretBonus ? 1.15 : 1) * (attacker.shavaWeakenUntil && now < attacker.shavaWeakenUntil ? 0.75 : 1));
+  if(!corruptionTick && countItem(attacker,'furia_crescente')>0 && Math.random()<0.18){
     dmg = Math.round(dmg*1.5);
     spawnFloatText(attacker.rx, attacker.ry-36, 'CRÍTICO!', '#e8c250');
   }
   if(attacker.champId==='gelida' && attacker.gelidaDmgBuffUntil && now < attacker.gelidaDmgBuffUntil) dmg = Math.round(dmg*2); // fúria glacial pós-renascimento
-  if(target.vulnerableUntil && now < target.vulnerableUntil) dmg = Math.round(dmg*1.15);
+  if(!corruptionTick && target.vulnerableUntil && now < target.vulnerableUntil) dmg = Math.round(dmg*1.15);
+  const damageBeforeDefense = dmg;
   if(!ignoreDefense){
     let effectiveReduction = target.dmgReduction || 0;
     if(target.barrierUntil && now < target.barrierUntil) effectiveReduction = Math.min(0.9, effectiveReduction + 0.15*(target.stars||1)*passiveAmp(target));
@@ -4678,28 +5495,39 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
     const absorbed = Math.min(dmg, target.shecryShield);
     target.shecryShield -= absorbed;
     dmg -= absorbed;
-    if(absorbed>0) spawnFloatText(target.rx, target.ry-30, `ESCUDO -${absorbed}`, '#8fd4e8');
+    if(absorbed>0) spawnFloatText(target.rx, target.ry-30, `ESCUDO -${formatCorruptionDamage(absorbed)}`, '#8fd4e8');
   }
+  if(target.team==='player' && CHAMPION_CATALOG[target.champId]){
+    const stats = ensureMatchStats(target.champId);
+    stats.damageMitigated = (stats.damageMitigated || 0) + Math.max(0, damageBeforeDefense - dmg);
+  }
+  if(corruptionTick) dmg = Math.min(dmg,target.hp);
   target.hp -= dmg;
   target.flashUntil = now+150;
   if(dmg>0){
-    if(attacker.range && attacker.range>1) sfxRangedHit(); else sfxMeleeHit();
+    if(!corruptionTick){
+      if(attacker.range && attacker.range>1) sfxRangedHit(); else sfxMeleeHit();
+    }
     if(attacker.team==='player'){
       const stats = ensureMatchStats(attacker.champId);
-      stats.damageDealt += dmg;
-      checkDamageRecord(attacker.champId, stats.damageDealt);
+      stats.damageDealt = (stats.damageDealt ?? 0) + dmg;
+      if(corruptionTick) stats.corruptionDamage = (stats.corruptionDamage || 0)+dmg;
+      if(!invasion?.rupture) checkDamageRecord(attacker.champId, stats.damageDealt);
     }
-    if(target.team==='player') ensureMatchStats(target.champId).damageTaken += dmg;
+    if(target.team==='player'){
+      const stats = ensureMatchStats(target.champId);
+      stats.damageTaken = (stats.damageTaken ?? 0) + dmg;
+    }
     if(attacker.isTentacle){
       spawnCastEffect(target.rx, target.ry, '#4f9fd4');
       triggerScreenShake(attacker.tentacleFrenzy ? 6 : 4, 140);
     }
   }
   let color = mult>1 ? '#f2a541' : (mult<1 ? '#7d8590' : '#e8e0d4');
-  if(dmg>0) spawnFloatText(target.rx, target.ry-24, (tag?tag+' ':'')+String(dmg), color);
+  if(dmg>0) spawnFloatText(target.rx, target.ry-24, corruptionTick ? formatCorruptionDamage(dmg) : (tag?tag+' ':'')+String(dmg), corruptionTick ? '#c792ff' : color);
   const cls = attacker.champId==='ferrha' ? 'hl' : '';
   const suffix = mult>1 ? ' (vantagem elemental!)' : mult<1 ? ' (resistido)' : '';
-  if(dmg>0) log(`${attacker.name} atinge ${target.name} — ${dmg} de dano${suffix}`, cls);
+  if(dmg>0 && !corruptionTick) log(`${attacker.name} atinge ${target.name} — ${dmg} de dano${suffix}`, cls);
 
   if((target.champId==='terrus' || target.borrowedChampPower==='terrus') && !target.stoneSkinUsed && target.hp>0 && target.hp/target.maxhp<=0.30){
     target.stoneSkinUsed = true;
@@ -4733,7 +5561,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
 
   if((target.champId==='raio' || target.borrowedChampPower==='raio') && !target.comboActive && target.comboHpArmed && target.hp>0 && target.hp/target.maxhp<=0.10){
     target.comboHpArmed = false;
-    triggerComboUltimate(target, attacker);
+    triggerComboUltimate(target, corruptionTick ? null : attacker);
   }
 
   if(target.champId==='shecry' && !target.shecryUltUsed && target.hp>0 && target.hp/target.maxhp<=0.30){
@@ -4765,7 +5593,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       spawnFloatText(attacker.rx, attacker.ry-52, `+${healAmt} vida`, '#c2445a');
     }
   }
-  if(dmg>0 && attacker.champId==='shava'){
+  if(!corruptionTick && dmg>0 && attacker.champId==='shava'){
     attacker.shavaHitCount = (attacker.shavaHitCount||0) + 1;
     if(attacker.shavaHitCount % 3 === 0){
       const shavaHealAmt = Math.round(dmg*0.10);
@@ -4837,7 +5665,7 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
           spawnFloatText(ghostTarget.rx, ghostTarget.ry-40, 'EXECUTADO!', '#8fd4e8');
           spawnCastEffect(ghostTarget.rx, ghostTarget.ry, '#8fd4e8');
           log(`${target.name} executa ${ghostTarget.name} na hora com o gelo!`, 'hl');
-          if(ghostTarget.team==='player'){ roundDeaths.push(ghostTarget.name); ensureMatchStats(ghostTarget.champId).deaths++; }
+          if(ghostTarget.team==='player'){ roundDeaths.push(ghostTarget.name); recordMatchDeath(ghostTarget); }
           triggerScreenShake(10, 260);
           target.ghostUntil = now + 3000*passiveAmp(target);
           if(mode==='pve' && ghostTarget.team==='enemy' && !units.some(o=>o.alive && o.team==='enemy')){
@@ -4880,15 +5708,16 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
         setTimeout(()=>{
           if(!target.alive || !target.voltraDetonating) return;
           const enemiesNow = units.filter(o=>o.alive && o.team!==target.team);
-          enemiesNow.forEach(o=>pullAdjacent(target, o));
+          enemiesNow.forEach(o=>{ if(canVoltraPull(target,o)) pullAdjacent(target,o); });
           spawnShrinkingRing(target.rx, target.ry, size, '#f5e663');
           triggerScreenShake(3+i, 150);
         }, i*1000);
       });
     } else {
       target.hp=0; target.alive=false;
+      if(stacksEnabled) explodeCombustion(target);
       log(`${target.name} caiu em combate.`, 'sys');
-      if(target.team==='player'){ roundDeaths.push(target.name); ensureMatchStats(target.champId).deaths++; }
+      if(target.team==='player'){ roundDeaths.push(target.name); recordMatchDeath(target); }
       if(target.team==='corrupted'){
         const nearby = units.filter(o=>o.alive && hexDistance(o,target)<=1);
         if(nearby.length){
@@ -4943,9 +5772,14 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
       }
       if(mode==='pve' && attacker.team==='player' && (target.team==='enemy' || target.team==='corrupted')){
         const xpAmt = (2 + Math.floor(wave/6)) + (target.team==='corrupted' ? 3 : 0);
-        waveXpPool += xpAmt; // vai pro fundo comum — dividido igualmente com o time no fim da onda
-        spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
-        ensureMatchStats(attacker.champId).kills++;
+        if(!invasion?.rupture){
+          waveXpPool += xpAmt;
+          if(!corruptionTick) spawnFloatText(attacker.rx, attacker.ry-34, `+${formatXp(xpAmt)} xp (time)`, '#e8c250');
+        }
+        const stats = ensureMatchStats(attacker.champId);
+        stats.kills = (stats.kills ?? 0)+1;
+        if(corruptionTick) stats.corruptionKills = (stats.corruptionKills || 0)+1;
+        if(stacksEnabled && attacker.champId==='nyx' && attacker.alive) triggerPredatoryInstinct(attacker);
         if(hasItem(attacker,'fragmento_corrompido') && Math.random()<0.25 && attacker.alive && attacker.hp<attacker.maxhp){
           const healAmt = Math.round(attacker.maxhp*0.15);
           attacker.hp = Math.min(attacker.maxhp, attacker.hp+healAmt);
@@ -4971,13 +5805,16 @@ function applyDamage(attacker, target, baseDmg, tag, ignoreDefense){
             if(bossDefeatCount%3===0) pendingBlessingChoice = true;
           }
         }
-        if(target.team==='enemy' && isPassiveMoment(attacker) && !units.some(o=>o.alive && o.team==='enemy')){
+        if(!corruptionTick && target.team==='enemy' && isPassiveMoment(attacker) && !units.some(o=>o.alive && o.team==='enemy')){
           triggerFinisherSequence(resolveRealAttacker(attacker), ()=>{ checkVictory(); });
         }
       }
     }
   }
+  if(!corruptionTick && dmg>0 && target.alive && target.hp>0) markAbsoluteCorruption(attacker,target);
 }
+
+const applyCoreDamage = applyDamage;
 
 // Corrente Elétrica da Voltra: eletrifica o alvo (reduz velocidade), propaga pra outro inimigo a até 3 blocos
 // (25% mais fraca a cada salto), e acumula carga até estourar a Sobrecarga.
@@ -4990,6 +5827,7 @@ function applyElectricChain(u, target, visited, fromX, fromY){
   const hopFactor = Math.pow(0.75, visited.size-1);
   target.electroSlowPct = baseSlowPct*hopFactor;
   target.electroSlowUntil = now + 3000;
+  if(stacksEnabled) target.slowSource = u.id;
   spawnFloatText(target.rx, target.ry-30, 'ELETRIFICADO', '#f5e663');
   spawnCastEffect(target.rx, target.ry, '#f5e663');
   if(fromX!==undefined) spawnLightningBolt(fromX, fromY, target.rx, target.ry);
@@ -5017,6 +5855,10 @@ function applyElectricChain(u, target, visited, fromX, fromY){
 // Onda de choque da Voltra: dispara quando ELA MESMA morre durante a própria Sobrecarga —
 // puxa todo inimigo pra perto de onde ela caiu, paralisa todo mundo por 5s, com dano que escala
 // conforme quantos inimigos estavam eletrificados/por perto.
+function canVoltraPull(voltra,target){
+  return !stacksEnabled || voltra.champId!=='voltra' || voltra.team!=='player' || hexDistance(voltra,target)<=5;
+}
+
 function triggerElectricShockwave(voltra, deadUnit){
   const now = performance.now();
   const chainedCount = units.filter(o=>o.alive && o.team!==voltra.team && o.electroSlowUntil && now<o.electroSlowUntil).length;
@@ -5027,7 +5869,7 @@ function triggerElectricShockwave(voltra, deadUnit){
   const hadTargets = targets.length>0;
   const shockSource = {element:'eletrico', team:voltra.team, champId:voltra.champId, name:voltra.name};
   targets.forEach(o=>{
-    pullAdjacent(voltra, o);
+    if(canVoltraPull(voltra,o)) pullAdjacent(voltra, o);
     applyCC(o, 5000, 'eletrico');
     applyDamage(shockSource, o, shockDmg, '⚡ONDA', true);
   });
@@ -5036,7 +5878,7 @@ function triggerElectricShockwave(voltra, deadUnit){
   spawnFloatText(deadUnit.rx, deadUnit.ry-40, 'ONDA DE CHOQUE!', '#f5e663');
   spawnShockwaveRing(deadUnit.rx, deadUnit.ry, 520, '#f5e663', 0);
   spawnShockwaveRing(deadUnit.rx, deadUnit.ry, 520, '#fff2a8', 120);
-  log(`${voltra.name} morre em Sobrecarga e detona uma onda de choque — puxa e paraliza todos os inimigos por 5s!`, 'hl');
+  log(`${voltra.name} morre em Sobrecarga e detona uma onda de choque${stacksEnabled && voltra.team==='player' ? ' — puxa inimigos até cinco hexágonos e paralisa o lado inimigo por 5s!' : ' — puxa e paraliza todos os inimigos por 5s!'}`, 'hl');
   triggerScreenShake(10, 320);
   if(mode==='pve' && isWipe){
     triggerFinisherSequence(voltra, ()=>{ checkVictory(); });
@@ -5099,18 +5941,98 @@ function tryAttackNearbyStructure(u){
   }
   return true;
 }
+function chooseStanceTarget(u, original){
+  const stance = combatStance(u.stance);
+  if(!original || stance==='standard' || u.isTentacle) return original;
+  const enemies = units.filter(enemy=>enemy.alive && enemy.team!==u.team);
+  if(enemies.some(enemy=>enemy.taunt && hexDistance(u,enemy)<=enemy.taunt)) return original;
+  const inRange = enemies.filter(enemy=>hexDistance(u,enemy)<=u.range);
+  if(hasItem(u,'olho_falcao') && u.range>1 && inRange.length) return original;
+  // Preserve the class rework when its preferred marksman is reachable.
+  if(window.FerroClasses?.get(u.champId)==='lutador' &&
+    window.FerroClasses?.get(original.champId)==='atirador') return original;
+  const distance = (a,b)=>hexDistance(u,a)-hexDistance(u,b);
+  if(stance==='aggressive' || stance==='defensive'){
+    return inRange.sort(stance==='aggressive' ? (a,b)=>a.hp-b.hp || distance(a,b) : distance)[0] || original;
+  }
+  const hpRatio = unit=>unit.hp/Math.max(1,unit.maxhp);
+  let candidates = enemies;
+  let priority = (a,b)=>hpRatio(a)-hpRatio(b) || distance(a,b);
+  if(stance==='guard'){
+    const ally = units.filter(unit=>unit!==u && unit.alive && unit.team===u.team && hpRatio(unit)<=0.6)
+      .sort((a,b)=>hpRatio(a)-hpRatio(b) || distance(a,b))[0];
+    if(!ally) return original;
+    candidates = enemies.filter(enemy=>hexDistance(ally,enemy)<=Math.max(2,enemy.range));
+    priority = (a,b)=>hexDistance(ally,a)-hexDistance(ally,b) || distance(a,b);
+  }
+  const occupied = occupiedMap();
+  return candidates.sort(priority).slice(0,3).find(enemy=>hexDistance(u,enemy)<=u.range ||
+    (!u.cantMove && findPathStep(u,enemy,u.range,occupied))) || original;
+}
+
+function triggerPredatoryInstinct(nyx){
+  if(nyx.predatoryCooldown>0 || nyx.negativeControls?.length) return;
+  const candidates = units.filter(enemy=>enemy.alive && enemy.team!==nyx.team && hexDistance(nyx,enemy)<=4)
+    .sort((a,b)=>a.hp/a.maxhp-b.hp/b.maxhp || hexDistance(nyx,a)-hexDistance(nyx,b));
+  for(const enemy of candidates){
+    if(hexDistance(nyx,enemy)<=nyx.range || !tryMoveToward(nyx,enemy)) continue;
+    nyx.predatoryBonus = true;
+    nyx.predatoryCooldown = 1800;
+    log('Nyx avança com Instinto Predatório.','hl');
+    recordStackEvent('nyx-advance',{target:enemy.id});
+    break;
+  }
+}
+
+function unitStaminaTick(unit,dt){
+  const position = hexKey(unit);
+  unit.strideCooldown = Math.max(0,(unit.strideCooldown||0)-dt);
+  if(!unit.strideCooldown) unit.strideActive = false;
+  if(!unit.strideActive && unit.staminaPosition===position && !unit.strideCooldown){
+    unit.stamina = Math.min(4,(unit.stamina ?? 4)+dt/1200);
+  }
+  unit.staminaPosition = position;
+}
+
+function zephStride(unit,target){
+  if(!stacksEnabled || unit.champId!=='zeph' || unit.team!=='player' || unit.cantMove || unit.negativeControls?.length) return;
+  const stamina = unit.stamina ?? 4;
+  if(stamina<1 || (unit.strideCooldown>0 && !unit.strideActive)) return;
+  const occupied = occupiedMap();
+  const distance = hexDistance(unit,target);
+  const slot = neighbors(unit).find(hex=>inGrid(hex) && !isBlockedTile(hex) &&
+    occupied[hexKey(hex)]===undefined && hexDistance(hex,target)>=distance && hexDistance(hex,target)<=unit.range);
+  if(!slot) return;
+  unit.q = slot.q;
+  unit.r = slot.r;
+  const point = hexToPixel(slot.q,slot.r);
+  unit.targetRx = point.x;
+  unit.targetRy = point.y;
+  checkPortalTeleport(unit);
+  unit.stamina = stamina-1;
+  unit.strideActive = unit.stamina>=1;
+  unit.strideCooldown = 1800;
+  unit.strideShot = true;
+  recordStackEvent('zeph-stride',{remaining:unit.stamina});
+}
+
 function doAction(u){
   // pilares da Jedegar viram alvo de verdade — se tiver um por perto, tem uma chance boa
   // de atacar ele em vez do inimigo normal, senão eles nunca eram destruídos na prática.
   if(!u.isTentacle && Math.random() < 0.35 && tryAttackNearbyStructure(u)) return;
-  const target = u.isTentacle ? getTentacleTarget(u) : nearestEnemy(u);
+  const targetStart = frameCaptureActive ? performance.now() : 0;
+  const original = u.isTentacle ? getTentacleTarget(u) : nearestEnemy(u);
+  const target = chooseStanceTarget(u, original);
+  if(frameCaptureActive){ frameTargetMs += performance.now()-targetStart; frameTargetCalls++; }
   if(!target){
     tryAttackNearbyStructure(u);
     return;
   }
   const dist = hexDistance(u,target);
   if(dist <= u.range){
-    if(u.range>1 && dist===1 && !u.cantMove && performance.now() >= (u.kiteCooldownUntil||0)){
+    if(u.stance==='defensive') u.stanceWait = 0;
+    zephStride(u,target);
+    if(!u.strideShot && u.range>1 && dist===1 && !u.cantMove && performance.now() >= (u.kiteCooldownUntil||0)){
       // atiradores tentam se afastar do corpo a corpo, mas só a cada 5s (senão fica fugindo toda hora)
       const occ = occupiedMap();
       const retreatOptions = neighbors(u).filter(n=>inGrid(n) && !isBlockedTile(n) && occ[hexKey(n)]===undefined && hexDistance(n,target) > dist);
@@ -5140,21 +6062,26 @@ function doAction(u){
       dmg = Math.round(dmg*(1 + missingFrac*1.2));
     }
 
+    const baseImpactDamage = dmg;
+    if(u.predatoryBonus){ dmg = Math.round(dmg*1.35); u.predatoryBonus = false; }
+    if(tryKairoInterrupt(u)){ applyDamage(u,target,dmg); return; }
+
     if(u.special==='lanca'){
       u.hitCount++;
-      if(u.hitCount%3===0){ dmg=Math.round(dmg*1.8); applyDamage(u,target,dmg,'⚔'); spawnCastEffect(target.rx,target.ry,u.color); triggerScreenShake(5,150); return; }
+      if(u.hitCount%3===0){ recordEnemySpecial(u); dmg=Math.round(dmg*1.8); applyDamage(u,target,dmg,'⚔'); spawnCastEffect(target.rx,target.ry,u.color); triggerScreenShake(5,150); return; }
     }
 
     if(u.special==='perfuro'){
       u.hitCount++;
-      if(u.hitCount%4===0){ dmg=Math.round(dmg*1.6); applyDamage(u,target,dmg,'🎯',true); spawnCastEffect(target.rx,target.ry,u.color); return; }
+      if(u.hitCount%4===0){ recordEnemySpecial(u); dmg=Math.round(dmg*1.6); applyDamage(u,target,dmg,'🎯',true); spawnCastEffect(target.rx,target.ry,u.color); return; }
     }
 
     if(u.special==='rajada'){
       u.hitCount++;
       if(u.hitCount%3===0){
+        recordEnemySpecial(u);
         applyDamage(u,target,dmg,'⚡'); spawnCastEffect(u.rx,u.ry,u.color);
-        if(target.alive) applyDamage(u,target,dmg,'⚡');
+        if(target.alive) applyDamage(u,target,baseImpactDamage,'⚡');
         spawnCastEffect(target.rx,target.ry,u.color);
         return;
       }
@@ -5215,11 +6142,15 @@ function doAction(u){
       u.hitCount++;
       const freezeInterval = u.champId==='frosk' ? 4 : 5;
       if(u.hitCount%freezeInterval===0){
+        recordEnemySpecial(u);
         const freezeDmg = u.champId==='frosk' ? Math.round(dmg*1.3) : dmg;
         applyDamage(u,target,freezeDmg,'❄');
         if(target.alive){
           const stunMs = u.champId==='frosk' ? 1500 : 500;
-          applyCC(target, stunMs, 'gelo');
+          const appliedMs = applyCC(target, stunMs, 'gelo', u, 'freeze');
+          if(u.specialTelemetry) u.specialTelemetry.control.push({
+            kind:'freeze', target:target.id, requestedMs:stunMs, appliedMs
+          });
           spawnFloatText(target.rx, target.ry-40, 'CONGELADO', u.color);
           spawnCastEffect(target.rx, target.ry, u.color);
         }
@@ -5227,6 +6158,7 @@ function doAction(u){
       }
     }
 
+    applyCombustion(u,target,'direct');
     if(u.champId==='voltra'){
       applyDamage(u,target,dmg);
       if(target.alive) applyElectricChain(u, target, null, u.rx, u.ry);
@@ -5244,7 +6176,12 @@ function doAction(u){
       if(u.hitCount%3===0){
         const enemies = units.filter(o=>o.alive && o.team!==u.team && o.id!==target.id);
         enemies.sort((a,b)=>hexDistance(target,a)-hexDistance(target,b));
-        if(enemies[0] && hexDistance(target,enemies[0])<=1){ applyDamage(u, enemies[0], u.atk, '✹'); spawnCastEffect(enemies[0].rx, enemies[0].ry, u.color); }
+        const secondary = enemies[0];
+        if(secondary && hexDistance(target,secondary)<=1){
+          if(combustionSplash) applyCombustion(u,secondary,'native-explosion');
+          applyDamage(u,secondary,u.atk,'✹');
+          spawnCastEffect(secondary.rx,secondary.ry,u.color);
+        }
       }
     }
 
@@ -5253,27 +6190,152 @@ function doAction(u){
       if(u.hitCount%4===0){
         const allies = units.filter(o=>o.alive && o.team===u.team && o.hp<o.maxhp);
         allies.sort((a,b)=>(a.hp/a.maxhp)-(b.hp/b.maxhp));
-        if(allies[0]){ allies[0].hp = Math.min(allies[0].maxhp, allies[0].hp+Math.round(allies[0].maxhp*0.25)); spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
+        if(allies[0]){ const before = allies[0].hp; allies[0].hp = Math.min(allies[0].maxhp, allies[0].hp+Math.round(allies[0].maxhp*0.25));
+          recordEnemySpecial(u);
+          if(u.specialTelemetry){
+            u.specialTelemetry.healing += allies[0].hp-before;
+            (u.specialTelemetry.heals ||= []).push({target:allies[0].id,before,after:allies[0].hp});
+          } spawnFloatText(allies[0].rx, allies[0].ry-24, '+cura', '#7bbf6a'); spawnCastEffect(allies[0].rx, allies[0].ry, u.color); log(`${u.name} cura ${allies[0].name}.`,'hl'); }
       }
     }
   } else {
     if(u.cantMove) return; // tentáculos não se movem, só atacam se o alvo entrar no alcance
     if(u.barrierUntil && performance.now() < u.barrierUntil) return; // imóvel durante a barreira
-    tryMoveToward(u, target);
+    if(u.stance==='defensive' && !target.taunt && u.stanceWait++ < 2) return;
+    if(!tryMoveToward(u, target) && target!==original) tryMoveToward(u, original);
+  }
+}
+
+function consumeNegativeControl(unit,dt){
+  unit.controlResistanceRemaining = Math.max(0,(unit.controlResistanceRemaining||0)-dt);
+  const queue = unit.negativeControls;
+  while(dt>0 && queue?.length){
+    const used = Math.min(dt,queue[0].remaining);
+    queue[0].remaining -= used;
+    dt -= used;
+    if(queue[0].remaining<=0) queue.shift();
+  }
+  return dt;
+}
+
+let magneticDomain = null;
+let stackEvents = [];
+function recordStackEvent(type, detail){
+  if(stacksEnabled && stackEvents.length<200) stackEvents.push({type,...detail});
+}
+let resolvingDomainHit = false;
+
+function domainPriority(enemy){
+  return enemy.taunt || enemy.special==='couraca' ? 0 : enemy.range>1 ? 2 : 1;
+}
+
+function beginMagneticDomain(dt){
+  const ima = units.find(unit=>unit.alive && unit.team==='player' && unit.champId==='ima' && unit.domainUsesLeft>0);
+  if(!ima) return;
+  ima.domainCooldown = (ima.domainCooldown ?? 3500)-dt;
+  if(ima.domainCooldown>0 || ima.negativeControls?.length) return;
+  const target = units.filter(unit=>unit.alive && unit.team==='enemy' && !unit.isBoss && !unit.isDisciple &&
+    !unit.isTentacle && !unit.isWave60Boss && !unit.borrowedChampPower && unit.element!=='corrupted' &&
+    !unit.comboActive && !unit.ghostUntil && hexDistance(ima,unit)<=5)
+    .sort((a,b)=>domainPriority(a)-domainPriority(b) || hexDistance(ima,a)-hexDistance(ima,b))[0];
+  if(!target) return;
+  const pair = [ima,target];
+  const stolen = {atk:target.atk*.3,speed:target.speed*.3,dmgReduction:(target.dmgReduction||0)*.3};
+  for(const [key,value] of Object.entries(stolen)){
+    ima[key] += value;
+    target[key] -= value;
+  }
+  for(const unit of pair) unit.inMagneticDomain = true;
+  units = units.filter(unit=>!pair.includes(unit));
+  ima.domainUsesLeft--;
+  ima.domainCooldown = 3000;
+  magneticDomain = {pair,stolen,remaining:5000,timers:pair.map((unit,index)=>invasionFixture==='domain' && index===0 ? 0 : Math.max(0,unit.actionTimer))};
+  log(`Ímã isola ${target.name} no Domínio Ferromagnético · ${ima.domainUsesLeft} usos restantes.`,'hl');
+  recordStackEvent('domain-start',{target:target.id,category:['tanque','lutador','atirador'][domainPriority(target)],stolen,remainingUses:ima.domainUsesLeft});
+}
+
+function endMagneticDomain(){
+  const {pair:[ima,target],stolen,timers,remaining} = magneticDomain;
+  ima.actionTimer = Math.max(0,timers[0]);
+  if(invasionFixture==='domain') ima.actionTimer = 60000;
+  target.actionTimer = Math.max(0,timers[1]);
+  const won = ima.alive && !target.alive;
+  for(const [key,value] of Object.entries(stolen)){
+    if(!won) ima[key] -= value;
+    target[key] += value;
+  }
+  if(won && Object.hasOwn(ENEMY_CYCLIC_SPECIALS,target.special)){
+    ima.special = target.special;
+    ima.hitCount = 0;
+  }
+  recordStackEvent('domain-end',{target:target.id,result:won?'victory':ima.alive?'expired':'defeat',durationMs:5000-remaining,retained:won?stolen:{},copied:won && Object.hasOwn(ENEMY_CYCLIC_SPECIALS,target.special)?target.special:null,remainingUses:ima.domainUsesLeft});
+  magneticDomain = null;
+  for(const unit of [ima,target]){
+    unit.inMagneticDomain = false;
+    if(unit.alive && (isBlockedTile(unit) || units.some(other=>other.alive && hexKey(other)===hexKey(unit)))){
+      const occupied = occupiedMap();
+      const slot = allHexes.filter(hex=>!isBlockedTile(hex) && occupied[hexKey(hex)]===undefined)
+        .sort((a,b)=>hexDistance(unit,a)-hexDistance(unit,b))[0];
+      if(slot){
+        Object.assign(unit,slot);
+        const point = hexToPixel(unit.q,unit.r);
+        unit.rx = unit.targetRx = point.x;
+        unit.ry = unit.targetRy = point.y;
+      }
+    }
+    units.push(unit);
+  }
+  log(won ? 'Ímã venceu o domínio e conserva os ganhos nesta onda.' : 'O Domínio Ferromagnético terminou.','hl');
+}
+
+function updateMagneticDomain(dt){
+  if(!magneticDomain){ beginMagneticDomain(dt); return; }
+  const domain = magneticDomain;
+  const elapsed = Math.min(dt,domain.remaining);
+  domain.remaining -= elapsed;
+  const arenaUnits = units;
+  units = domain.pair;
+  resolvingDomainHit = true;
+  try{ domain.pair.forEach(unit=>updateAbsoluteCorruption(unit,elapsed)); }
+  finally{ resolvingDomainHit = false; units = arenaUnits; }
+  // Only the duelists can receive and deliver these basic strikes.
+  for(let index=0;index<2;index++){
+    const attacker = domain.pair[index], target = domain.pair[1-index];
+    domain.timers[index] -= consumeNegativeControl(attacker,elapsed);
+  }
+  while(domain.pair.every(unit=>unit.alive)){
+    const index = domain.timers[0]<=domain.timers[1] ? 0 : 1;
+    if(domain.timers[index]>0) break;
+    const attacker = domain.pair[index], target = domain.pair[1-index];
+    domain.timers[index] += 900/Math.max(.1,attacker.speed);
+    const arena = units;
+    units = domain.pair;
+    resolvingDomainHit = true;
+    try{ applyDamage(attacker,target,Math.round(attacker.atk),'◇'); }
+    finally{ resolvingDomainHit = false; units = arena; }
+  }
+  if(domain.remaining<=0 || domain.pair.some(unit=>!unit.alive)){
+    endMagneticDomain();
+    return domain.pair;
   }
 }
 
 function updateBattleLogic(dt){
   if(finisherActive) return; // pausa a física normal enquanto a cinemática do golpe final roda
+  const returned = stacksEnabled && mode==='pve' ? updateMagneticDomain(dt) : null;
   const now = performance.now();
   units.forEach(u=>{
+    if(!u.alive || returned?.includes(u)) return;
+
+    updateAbsoluteCorruption(u,dt);
     if(!u.alive) return;
+    if(stacksEnabled){ updateCombustion(u,dt); if(!u.alive) return; }
 
     if(u.voltraDetonating && now >= u.voltraDetonateUntil){
       u.voltraDetonating = false;
       u.hp = 0; u.alive = false;
       log(`${u.name} caiu em combate.`, 'sys');
-      if(u.team==='player'){ roundDeaths.push(u.name); ensureMatchStats(u.champId).deaths++; }
+      if(u.team==='player'){ roundDeaths.push(u.name); recordMatchDeath(u); }
       triggerElectricShockwave(u, u);
       return;
     }
@@ -5306,7 +6368,7 @@ function updateBattleLogic(dt){
         } else {
           u.hp = 0; u.alive = false; u.ghostUntil = 0;
           log(`${u.name} não resistiu e caiu de vez.`, 'sys');
-          if(u.team==='player'){ roundDeaths.push(u.name); ensureMatchStats(u.champId).deaths++; }
+          if(u.team==='player'){ roundDeaths.push(u.name); recordMatchDeath(u); }
           return;
         }
       } else {
@@ -5367,6 +6429,7 @@ function updateBattleLogic(dt){
           const statOverride = { hp: Math.round(70*waveScaleForSpawn), atk: Math.round(20*waveScaleForSpawn), range:1, speed:1.1, dmgReduction:0 };
           const def2 = {name:'Fragmento Corrompido', element:'corrupted', hp:statOverride.hp, atk:statOverride.atk, range:1, speed:1.1};
           const newU = makeUnit(corruptedIdCounter++, 'enemy', 'devorador', def2, 1, spot.q, spot.r, statOverride, 1, []);
+          applyRuptureCurse(newU);
           newU.spawnPortalUntil = now+900;
           newU.actionTimer = 900;
           occ[hexKey(spot)] = newU.id;
@@ -5429,7 +6492,7 @@ function updateBattleLogic(dt){
             spawnFloatText(landingX, landingY-58, 'Golpe aéreo: último sopro', '#c9d9e8', 'dramatic');
             log(`${u.name}: "Golpe aéreo: último sopro"`, 'hl');
             log(`${u.name} executa ${kickTarget.name}!`, 'hl');
-            if(kickTarget.team==='player'){ roundDeaths.push(kickTarget.name); ensureMatchStats(kickTarget.champId).deaths++; }
+            if(kickTarget.team==='player'){ roundDeaths.push(kickTarget.name); recordMatchDeath(kickTarget); }
             spawnCastEffect(kickTarget.rx, kickTarget.ry, '#c9d9e8');
             // arremessa o corpo em outro inimigo próximo — atordoa, sem causar dano
             const others = units.filter(o=>o.alive && o.team===kickTarget.team && o.id!==kickTarget.id && hexDistance(kickTarget,o)<=2);
@@ -5541,8 +6604,20 @@ function updateBattleLogic(dt){
       u.emberCooldown -= dt;
       if(u.emberCooldown <= 0) triggerEmberItem(u);
     }
-    u.actionTimer -= dt;
-    if(u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
+    if(stacksEnabled){
+      updateTemper(u,dt);
+      useSereneTide(u,dt,now);
+      if(u.champId==='zeph' && u.team==='player'){
+        unitStaminaTick(u,dt);
+      }
+      if(u.predatoryCooldown>0) u.predatoryCooldown -= dt;
+      if(u.interruptCooldown>0) u.interruptCooldown -= dt;
+    }
+    const actionDt = stacksEnabled ? consumeNegativeControl(u,dt) : dt;
+    if(u.overloadRecovery>0){ u.overloadRecovery = Math.max(0,u.overloadRecovery-dt); return; }
+    u.actionTimer -= actionDt;
+    if(actionDt>0 && u.actionTimer <= 0 && u.alive && !u.comboActive && !u.voltraDetonating){
+      const previousAttack = u.attackAnim;
       doAction(u);
       const inFrenzy = u.frenzyUntil && now < u.frenzyUntil;
       let effSpeed = inFrenzy ? (u.speed||1)*1.8 : (u.speed||1);
@@ -5558,22 +6633,169 @@ function updateBattleLogic(dt){
         const strength = Math.max(0, 1 - elapsed/totalDur);
         effSpeed *= (1 - 0.30*strength);
       }
+      if(u.strideShot){ effSpeed *= 1.2; u.strideShot = false; }
+      if(u.ruptureAttackSpeed && previousAttack!==u.attackAnim) effSpeed *= u.ruptureAttackSpeed;
       u.actionTimer += 900/effSpeed;
     }
   });
-  if(!finisherActive) checkVictory();
+}
+
+function advanceBattleTick(dt){
+  updateBattleLogic(dt);
+  // Legacy modules can record healing after the core simulation returns.
+  if(!finisherActive && window.FerroBattleTime?.getSpeed()!==0) checkVictory();
+}
+
+// Scenario is opt-in and limited to the first PvE wave.
+let invasion = null;
+
+// Laboratory presets affect only the opening invasion.
+function configureCharacterLab(){
+  if(!Object.hasOwn(STACK_LAB_TEAMS,stackLab)) return;
+  const heroId = stackLab==='imaSolo' ? 'ima' : stackLab;
+  const hero = units.find(unit=>unit.team==='player' && unit.champId===heroId);
+  if(!hero) return;
+  const enemies = units.filter(unit=>unit.team==='enemy');
+  const preset = {
+    nyx:['burst',2,3], pyra:['combustion',2,3], raio:['overload',1,2],
+    ima:['expire',2,3], kairo:['freeze',3,4], voltra:['magnet',4,5,6]
+  }[heroId];
+  const duelDefeat = heroId==='ima' && invasionFixture==='duel-defeat';
+  if(!duelDefeat && (!preset || invasionFixture!==preset[0])) return;
+  if(duelDefeat) hero.hp = 1;
+  const distances = preset.slice(1);
+  for(const [index, distance] of distances.entries()){
+    const enemy = enemies[index];
+    if(!enemy) break;
+    const occupied = occupiedMap();
+    const slot = allHexes.find(hex=>hexDistance(hero,hex)===distance &&
+      !isBlockedTile(hex) && !hazardHexes.has(hexKey(hex)) && occupied[hexKey(hex)]===undefined &&
+      (heroId!=='pyra' || index!==1 || hexDistance(enemies[0],hex)===1));
+    if(!slot) continue;
+    Object.assign(enemy,slot);
+    const point = hexToPixel(enemy.q,enemy.r);
+    enemy.rx = enemy.targetRx = point.x;
+    enemy.ry = enemy.targetRy = point.y;
+  }
+  const target = enemies[0];
+  if(!target) return;
+  if(heroId==='nyx' || heroId==='pyra'){
+    for(const unit of units) unit.actionTimer = 4000;
+    hero.actionTimer = 1000;
+    hero.hitCount = 2;
+    target.hp = target.maxhp = 150;
+    if(heroId==='nyx'){
+      hero.atk = 20;
+      hero.predatoryBonus = true;
+    } else if(enemies[1]){
+      enemies[1].hp = enemies[1].maxhp = 150;
+      applyCombustion(hero,enemies[1],'fixture');
+    }
+  }
+  if(heroId==='ima'){
+    hero.domainCooldown = 100;
+    hero.actionTimer = 1400;
+    target.actionTimer = 2200;
+    if(invasionFixture==='expire') target.hp = target.maxhp = 1500;
+    else { target.atk = 40; target.actionTimer = 150; }
+  }
+  if(heroId==='kairo'){
+    target.hitCount = SPECIAL_CHARGE_THRESHOLD.congelamento-1;
+    target.actionTimer = 300;
+    target.range = Math.max(target.range,3);
+    target.cantMove = true;
+  }
+  if(heroId==='raio'){
+    target.hp = target.maxhp = 1500;
+    hero.hp = Math.ceil(hero.maxhp*.8);
+    triggerComboUltimate(hero,target);
+  }
+}
+
+function fillInvasion(){
+  const active = [...units,...(magneticDomain?.pair || [])].filter(u=>u.alive);
+  const enemies = active.filter(u=>u.team==='enemy').length;
+  const cap = invasion.cap ?? invasionQaCap;
+  if(invasion.spawned && enemies > Math.min(4, cap - 1)) return;
+  const occupied = new Set(active.map(hexKey));
+  const batch = Math.min(invasion.spawned ? 6 : 10, invasion.total - invasion.spawned, cap - enemies);
+  for(let i=0;i<batch;i++){
+    const direction = invasion.spawned % 6;
+    const slots = allHexes.filter(h=>!occupied.has(hexKey(h)) && !isBlockedTile(h) && !hazardHexes.has(hexKey(h)));
+    const projection = h=>[h.q,h.r,-h.q-h.r,-h.q,-h.r,h.q+h.r][direction];
+    slots.sort((a,b)=>projection(b)-projection(a));
+    const slot = slots[0];
+    if(!slot) break;
+    const pick = invasion.plan[invasion.spawned];
+    const key = pick.key;
+    const enemy = makeUnit('invasion-'+invasion.spawned,'enemy',key,ENEMY_CATALOG[key],1,slot.q,slot.r);
+    enemy.hp = enemy.maxhp = invasion.campaign ? pick.scaled.hp : 30;
+    enemy.atk = invasion.campaign ? pick.scaled.atk : 1;
+    enemy.special = invasion.campaign ? pick.scaled.special : null;
+    if(invasion.campaign){
+      enemy.stars = pick.scaled.stars || 1;
+      enemy.borrowedChampPower = pick.borrowedChampPower || null;
+    }
+    applyEnemySpecialPlan(enemy,pick);
+    applyRuptureCurse(enemy);
+    if((stackLab==='ima'||stackLab==='imaSolo') && invasionFixture==='domain' && !invasion.rupture){
+      enemy.hp = enemy.maxhp = 5;
+      enemy.atk = 0;
+      enemy.actionTimer = 60000;
+      const ima = units.find(unit=>unit.champId==='ima') || magneticDomain?.pair[0];
+      if(ima && invasion.spawned<4){
+        const near = allHexes.find(hex=>hexDistance(hex,ima)<=4 && !isBlockedTile(hex) &&
+          !hazardHexes.has(hexKey(hex)) && !occupied.has(hexKey(hex)));
+        if(near){
+          Object.assign(enemy,near);
+          const p = hexToPixel(near.q,near.r);
+          enemy.rx = enemy.targetRx = p.x;
+          enemy.ry = enemy.targetRy = p.y;
+        }
+      }
+    } else if(stackLab && invasion.spawned<2 && !invasion.rupture){
+      enemy.hitCount = SPECIAL_CHARGE_THRESHOLD[enemy.special]-1;
+      enemy.hp = enemy.maxhp = 75;
+    }
+    if(!invasion.rupture && (invasionFixture==='heal' || invasionFixture==='heal-full')){
+      if(invasion.spawned===0){ enemy.hitCount=3; enemy.range=20; enemy.cantMove=true; enemy.actionTimer=900; }
+      if(invasion.spawned===1 && invasionFixture==='heal') enemy.hp=25;
+    }
+    enemy.invasionRevealAt = performance.now() + 360;
+    units.push(enemy);
+    occupied.add(hexKey(enemy));
+    invasion.spawned++;
+  }
 }
 
 function checkVictory(){
   if(!battleActive) return;
+  if(magneticDomain){ if(invasion) fillInvasion(); return; }
   const playerAlive = units.some(u=>u.team==='player'&&u.alive);
+  if(playerAlive && invasion) fillInvasion();
   const enemyAlive = units.some(u=>u.team==='enemy'&&u.alive);
+  if(playerAlive && invasion && invasion.spawned<invasion.total) return;
   if(!playerAlive || !enemyAlive){
     battleActive = false;
     const bannerEl = document.getElementById('banner');
     bannerEl.style.display='block';
     if(mode==='pve'){
-      if(enemyAlive===false){
+      // Experimental invasions count simultaneous elimination as a defeat.
+      const won = !enemyAlive && (!invasion || (playerAlive && invasion.spawned===invasion.total));
+      const stats = Object.fromEntries(Object.entries(matchStats)
+        .filter(([id])=>CHAMPION_CATALOG[id])
+        .map(([id, current])=>[id, Object.fromEntries(Object.entries(current)
+          .map(([key, value])=>[key, value - (waveStartStats[id]?.[key] ?? 0)]))]));
+      if(invasion?.rupture){
+        finishRuptureEncounter(won,stats);
+        return;
+      }
+      waveReports.push({wave, ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {}), result:won?'victory':'defeat',
+        elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
+        ...((enemySpecialsEnabled || stackLab) ? {enemySpecials:enemySpecialReport(invasion?.plan || plannedSpecialPicks)} : {}),
+        ...(invasion ? {invasion:{planned:invasion.total, spawned:invasion.spawned, cap:invasion.cap ?? invasionQaCap}} : {})});
+      invasion = null;
+      if(won){
         bannerEl.className='win'; bannerEl.textContent=`Onda ${wave} concluída!`;
         const aliveUnits = units.filter(u=>u.team==='player' && u.alive);
         let coinGain = 12 + wave*6;
@@ -5710,7 +6932,167 @@ function hideGlobalPrepTimer(){
   const badge = document.getElementById('global-prep-timer');
   if(badge){ badge.style.display = 'none'; badge.classList.remove('danger'); }
 }
+const RUPTURE_RELICS = ['coroa_ferro','fragmento_corrompido','nucleo_rachadura'];
+let ruptureState = {version:1,status:'idle'};
+let rupturePreparation = null;
+
+function equippedRuptureRelics(team,progress){
+  const carriers = RUPTURE_RELICS.map(relic=>({
+    relic,champion:team.find(id=>Object.hasOwn(CHAMPION_CATALOG,id) && progress[id]?.relicId===relic)
+  }));
+  return carriers.every(entry=>entry.champion) ? carriers : null;
+}
+
+function seedRuptureQa(){
+  const cases = {
+    none:[], one:[0], two:[0,1], inventory:[],
+    equipped:[0,1,2], outside:[0,1,2], repeated:[0,0,0], resolved:[0,1,2]
+  };
+  if(!Object.hasOwn(cases,ruptureQaCase)) return;
+  const roster = [...new Set([currentStarterChamp,'ferrha','frosk','voss'])].slice(0,3);
+  teamP1 = ruptureQaCase==='outside' ? roster.slice(0,2) : roster;
+  roster.forEach((id,index)=>{
+    owned[id] ||= {level:1,stars:1,copies:0,xp:0,itemIds:[]};
+    if(cases[ruptureQaCase][index]!==undefined) owned[id].relicId = RUPTURE_RELICS[cases[ruptureQaCase][index]];
+  });
+  if(ruptureQaCase==='inventory') RUPTURE_RELICS.forEach(id=>{ itemInventory[id]=1; });
+  if(ruptureQaCase==='resolved') ruptureState = {version:1,status:'fled',wave:2,choice:'flee',reward:0};
+}
+
+function showRuptureDecision(){
+  if(document.getElementById('experimental-rupture-choice')?.open) return;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'experimental-rupture-choice';
+  dialog.className = 'rupture-outcome';
+  dialog.innerHTML = '<h2>A Ruptura</h2><p>As três relíquias abriram uma fenda. <strong>Enfrentar:</strong> vencer concede Soberania da Rachadura. Perder fortalece as criaturas corrompidas até o fim da partida.</p><p><strong>Fugir:</strong> continue sem prêmio ou penalidade.</p><button class="ghost-btn" data-choice="flee">Fugir</button> <button class="main-btn" data-choice="fight">Enfrentar</button>';
+  dialog.addEventListener('cancel',event=>event.preventDefault());
+  dialog.addEventListener('click',event=>{
+    const choice = event.target.closest('[data-choice]')?.dataset.choice;
+    if(!choice || ruptureState.status!=='pending') return;
+    ruptureState.choice = choice;
+    if(choice==='flee'){
+      ruptureState.status = ruptureState.result = 'fled';
+      ruptureState.rewardProcessed = true;
+    }
+    ruptureState.reward = 0;
+    dialog.close();
+    dialog.remove();
+    if(choice==='fight') startRuptureEncounter();
+    else {
+      setNavLocked(false);
+      saveGameSnapshot();
+      if(ruptureFixture==='flee'){
+        downloadMatchReport(buildMatchReport('continued'),'ferro-e-lanca-ruptura-fuga.json');
+      }
+      startNextNormalWave();
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  ruptureState.found = true;
+  unlockAchievement('rupture_discovered');
+  saveGameSnapshot();
+}
+
+function startRuptureEncounter(){
+  const forceLoss = ruptureFixture==='loss' || ruptureFixture==='curse';
+  const forceWin = ruptureFixture==='win' || ruptureFixture==='corruption';
+  rupturePreparation = structuredClone({matchStats,owned,coins,itemInventory,teamP1,teamP1Positions,
+    totalCoinsThisRun,jedegarProgress,teamExpansionTier,bossDefeatCount,pendingBlessingChoice});
+  try{
+    setMenuLocked(true);
+    setNavLocked(true);
+    resetRoundTracking();
+    const plan = Array.from({length:20},(_,index)=>{
+      const key = index%2 ? 'sylv' : 'ktul';
+      return {key,scaled:{...ENEMY_CATALOG[key],special:null}};
+    });
+    invasion = {total:plan.length,spawned:0,rupture:true,cap:6,plan:planEnemySpecials(plan,20,true)};
+    startNewWaveLog(wave);
+    buildTeams(teamP1,[],false);
+    fillInvasion();
+    if(invasion.spawned!==invasion.cap) throw new Error('A arena não comporta a Ruptura.');
+    for(const unit of units){
+      if(unit.team==='player' && forceLoss){ unit.hp = 1; unit.atk = 1; }
+      if(unit.team==='enemy' && forceLoss){ unit.range = 20; unit.atk = 100; unit.actionTimer = 100; }
+      if(unit.team==='player' && forceWin){ unit.hp = unit.maxhp = 5000; unit.atk = 1000; unit.range = 20; }
+    }
+    document.getElementById('banner').style.display='none';
+    log('A Ruptura — confronto especial antes da onda '+wave+'.','hl');
+    showScreen('battle');
+    startBattleLoopIfNeeded();
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(PREP_SAVE_KEY);
+    safePrep = false;
+    ruptureState.status = 'started';
+    battleActive = true;
+  }catch(error){
+    console.error('Falha ao montar a Ruptura',error);
+    restoreRupturePreparation();
+    ruptureState.choice = null;
+    showRuptureDecision();
+    showAppToast('A Ruptura não iniciou. Você pode tentar novamente ou fugir.',8000);
+    return;
+  }
+  startBattleMusic();
+}
+
+function restoreRupturePreparation(){
+  ({matchStats,owned,coins,itemInventory,teamP1,teamP1Positions,totalCoinsThisRun,
+    jedegarProgress,teamExpansionTier,bossDefeatCount,pendingBlessingChoice} = rupturePreparation);
+  rupturePreparation = null;
+  invasion = null;
+  units = [];
+  resetRoundTracking();
+  updateCoinBadge();
+}
+
+function finishRuptureEncounter(won,stats){
+  if(ruptureState.status!=='started' || ruptureState.rewardProcessed || !invasion?.rupture) return;
+  ruptureState.status = ruptureState.result = won ? 'victory' : 'defeat';
+  ruptureState.encounter = {
+    planned:invasion.total,spawned:invasion.spawned,cap:invasion.cap,
+    elapsedWallMs:Math.round(performance.now()-waveStartedAt), stats,
+    enemySpecials:enemySpecialReport(invasion.plan),
+    ...(stackEvents.length ? {stackEvents:[...stackEvents]} : {})
+  };
+  restoreRupturePreparation();
+  ruptureState.rewardProcessed = true;
+  if(won){
+    ruptureState.blessing = SOVEREIGNTY;
+    if(!hasBlessing(SOVEREIGNTY)) activeBlessings.push(SOVEREIGNTY);
+  } else {
+    ruptureState.curse = RUPTURE_CURSE;
+  }
+  safePrep = true;
+  unlockAchievement(won ? 'rupture_victory' : 'rupture_defeat');
+  saveGameSnapshot();
+  const banner = document.getElementById('banner');
+  banner.className = won ? 'win' : 'lose';
+  banner.textContent = won ? 'Ruptura vencida' : 'Derrota na Ruptura';
+  banner.style.display = 'block';
+  const continuePreparation = ()=>openPositionSelect(teamP1,'left',getPlayerZoneSlots(),'Após a Ruptura · Onda '+wave,positions=>{
+    teamP1Positions = positions;
+    finishPrepContinue();
+  },null,teamP1Positions);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rupture-outcome';
+  const blessingBadge = document.getElementById('rupture-blessing');
+  if(blessingBadge) blessingBadge.hidden = !won;
+  dialog.innerHTML = won
+    ? `<h2>${BLESSINGS[SOVEREIGNTY].name.toUpperCase()}</h2><p>${BLESSINGS[SOVEREIGNTY].pro}</p>`
+    : '<h2>A RACHADURA CONSUMIU VOCÊ</h2><p>Você não conquistou a corrupção. Agora ela caça você.</p>';
+  dialog.innerHTML += '<form method="dialog"><button class="main-btn">Continuar para a preparação</button></form>';
+  dialog.addEventListener('close',()=>{ dialog.remove(); continuePreparation(); },{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function startPrepTimer(){
+  if(ruptureQaCase && wave===1) seedRuptureQa();
+  lastWonWave = wave;
+  safePrep = mode==='pve';
+  saveGameSnapshot();
   const overlay = document.getElementById('prep-overlay');
   const timerEl = document.getElementById('prep-timer');
   document.querySelector('#prep-overlay h3').textContent = 'Próxima rodada em';
@@ -5765,30 +7147,116 @@ function finishPrep(){
 }
 
 function finishPrepContinue(){
+  if(ruptureEnabled && mode==='pve' && !battleActive && safePrep && wave===lastWonWave+1){
+    if(ruptureState.status==='pending') return;
+    const carriers = equippedRuptureRelics(teamP1,owned);
+    if(ruptureState.status==='idle' && carriers){
+      ruptureState = {version:1,status:'pending',wave,carriers,found:false,choice:null,result:null,blessing:null,curse:null,rewardProcessed:false};
+      saveGameSnapshot();
+      showRuptureDecision();
+      return;
+    }
+  }
+  startNextNormalWave();
+}
+
+function validateInvasionPlan(config,picks){
+  const {total,cap} = config;
+  if(!Number.isInteger(total) || !Number.isInteger(cap) || cap<1 || cap>total ||
+    !Array.isArray(picks) || picks.length!==total){
+    throw new Error('Quantidade ou limite inválido no plano da invasão.');
+  }
+  for(const pick of picks){
+    if(!pick || !Object.hasOwn(ENEMY_CATALOG,pick.key) || pick.isBoss || pick.isDisciple ||
+      !Number.isFinite(pick.scaled?.hp) || pick.scaled.hp<=0 ||
+      !Number.isFinite(pick.scaled?.atk) || pick.scaled.atk<0){
+      throw new Error('Inimigo inválido no plano da invasão.');
+    }
+  }
+}
+
+let waveAssemblyPending = false;
+
+function startNextNormalWave(){
+  if(waveAssemblyPending || battleActive || (ruptureEnabled && !safePrep)) return;
+  waveAssemblyPending = true;
+  saveGameSnapshot();
   setMenuLocked(true);
   const fade = document.getElementById('wave-transition-fade');
   fade.style.opacity = '1';
   setTimeout(()=>{
-    document.getElementById('quit-battle-btn').style.display = 'none';
-    document.getElementById('view-summary-btn').style.display = 'none';
-    document.getElementById('suggestion-popup').classList.remove('show');
-    bossCountedThisWave = false;
-    interactionFiredThisRound = false;
-    const wavePicks = randomEnemyWave(wave);
-    startNewWaveLog(wave);
-    buildTeams(teamP1, wavePicks.map(w=>w.key), false);
-    applyTempEnemyStats(wavePicks);
-    spawnCorruptedCreatures(wave);
-    // full heal happens naturally since buildTeams recreates units at max hp
-    document.getElementById('banner').style.display='none';
-    log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
-    logReinforcements(wavePicks, wave);
-    checkDuoBanter(teamP1, banterNextRoundPve, wave);
-    battleActive = true;
+    try{
+      document.getElementById('quit-battle-btn').style.display = 'none';
+      document.getElementById('view-summary-btn').style.display = 'none';
+      document.getElementById('suggestion-popup').classList.remove('show');
+      bossCountedThisWave = false;
+      interactionFiredThisRound = false;
+      const invasionConfig = campaignInvasion(wave);
+      const wavePicks = randomEnemyWave(wave,invasionConfig);
+      if(invasionConfig) validateInvasionPlan(invasionConfig,wavePicks);
+      startNewWaveLog(wave);
+      if(invasionConfig){
+        buildTeams(teamP1, [], false);
+        invasion = {...invasionConfig,campaign:true,spawned:0,plan:wavePicks};
+        fillInvasion();
+        if(invasion.spawned!==invasion.cap) throw new Error('A arena não comporta o lote inicial da invasão.');
+        log(`Invasão: ${invasion.total} inimigos · até ${invasion.cap} simultâneos.`, 'sys');
+      } else {
+        buildTeams(teamP1, wavePicks.map(w=>w.key), false);
+        applyTempEnemyStats(wavePicks);
+      }
+      const showCurse = ruptureFixture==='curse' && ruptureState.curse===RUPTURE_CURSE &&
+        wave===ruptureState.wave;
+      spawnCorruptedCreatures(wave,showCurse ? 1 : 0);
+      if(ruptureFixture==='corruption' && ruptureState.blessing===SOVEREIGNTY && wave===ruptureState.wave){
+        const enemies = units.filter(unit=>unit.team==='enemy');
+        enemies.slice(0,2).forEach((enemy,index)=>{
+          enemy.isBoss = index===1;
+          enemy.hp = enemy.maxhp = 400;
+          enemy.atk = 0;
+          enemy.actionTimer = 60000;
+          enemy.dmgReduction = .9;
+        });
+      }
+      // full heal happens naturally since buildTeams recreates units at max hp
+      document.getElementById('banner').style.display='none';
+      log(`Onda ${wave} iniciada. Time totalmente recuperado.`, 'sys');
+      if(!invasionConfig) logReinforcements(wavePicks, wave);
+      checkDuoBanter(teamP1, banterNextRoundPve, wave);
+      if(failNextWaveAssembly && invasionConfig){
+        failNextWaveAssembly = false;
+        throw new Error('Falha controlada de montagem para QA.');
+      }
+      showScreen('battle');
+      startBattleLoopIfNeeded();
+      // No game tick can run until this task completes. Consume the checkpoint
+      // immediately before marking the battle active.
+      if(!invasionQaEnabled && safePrep){
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(PREP_SAVE_KEY);
+      }
+      safePrep = false;
+      battleActive = true;
+    }catch(error){
+      console.error('Falha ao montar a onda',wave,error);
+      // Keep the last stored preparation. Do not overwrite it with partial state.
+      safePrep = false;
+      invasion = null;
+      units = [];
+      inMatch = false;
+      stopBattleMusic();
+      setMenuLocked(false);
+      setNavLocked(false);
+      refreshContinueCard();
+      showScreen('menu');
+      showAppToast('A onda não iniciou. Use Continuar partida para retomar a preparação.',8000);
+      return;
+    }finally{
+      waveAssemblyPending = false;
+      fade.style.opacity = '0';
+    }
+    refreshContinueCard();
     startBattleMusic();
-    showScreen('battle');
-    saveGameSnapshot();
-    setTimeout(()=>{ fade.style.opacity = '0'; }, 60);
   }, 380);
 }
 
@@ -6020,7 +7488,28 @@ function renderFrame(){
   }
 
   const now = performance.now();
+  if(magneticDomain){
+    const [ima,target] = magneticDomain.pair;
+    const wall = document.createElementNS('http://www.w3.org/2000/svg','line');
+    for(const [key,value] of Object.entries({x1:ima.rx,y1:ima.ry,x2:target.rx,y2:target.ry,stroke:'#aebac7','stroke-width':5,'stroke-dasharray':'6 4'})) wall.setAttribute(key,value);
+    svg.appendChild(wall);
+    for(const [unit,color] of [[ima,'#c7d0d9'],[target,'#df5258']]){
+      const trail = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      for(const [key,value] of Object.entries({cx:unit.rx,cy:unit.ry,r:12,fill:'none',stroke:color,'stroke-width':3})) trail.setAttribute(key,value);
+      svg.appendChild(trail);
+    }
+  }
   units.filter(u=>u.alive).forEach(u=>{
+    if(now < u.invasionRevealAt){
+      const silhouette = document.createElementNS('http://www.w3.org/2000/svg','path');
+      silhouette.setAttribute('d','M -10 9 Q -9 0 -4 -1 A 5 5 0 1 1 4 -1 Q 9 0 10 9 Z');
+      silhouette.setAttribute('transform',`translate(${u.rx} ${u.ry})`);
+      silhouette.setAttribute('fill','#29213a');
+      silhouette.setAttribute('stroke','#eee1ff');
+      silhouette.setAttribute('stroke-width','1.8');
+      svg.appendChild(silhouette);
+      return;
+    }
     let drawX = u.rx, drawY = u.ry;
     if(u.champId==='shava' && u.shavaDashStartAt && now - u.shavaDashStartAt < u.shavaDashDuration){
       const dashT = Math.min(1, (now - u.shavaDashStartAt) / u.shavaDashDuration);
@@ -6046,6 +7535,7 @@ function renderFrame(){
     }
     const flashing = now < u.flashUntil;
     const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('data-unit-id',u.id);
 
     if(u.taunt){
       const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
@@ -6199,10 +7689,20 @@ function renderFrame(){
     }
     g.appendChild(circ);
 
+    if(u.absoluteCorruption || u.ruptureCursed){
+      const radius = u.isBoss ? 24 : 18;
+      const aura = document.createElementNS(svg.namespaceURI,'path');
+      aura.setAttribute('d',
+        `M${drawX-radius} ${drawY}a${radius} ${radius} 0 1 0 ${radius*2} 0a${radius} ${radius} 0 1 0 ${-radius*2} 0`
+        + `M${drawX+radius+3} ${drawY-12}h2 M${drawX-radius-5} ${drawY+9}h1 M${drawX+radius+1} ${drawY+4}h1`);
+      aura.setAttribute('class',u.ruptureCursed ? 'rupture-aura cursed' : 'rupture-aura');
+      g.appendChild(aura);
+    }
+
     const label = document.createElementNS('http://www.w3.org/2000/svg','text');
     label.setAttribute('x',drawX); label.setAttribute('y', u.isBoss ? drawY-27 : drawY-20);
     label.setAttribute('class','hex-label');
-    label.textContent = u.isBoss ? '★ '+u.name : u.name;
+    label.textContent = (u.isBoss ? '★ ' : '')+u.name+(u.ruptureCursed ? ' ◆' : u.absoluteCorruption ? ' ✧' : '');
     g.appendChild(label);
 
     if(u.team==='player' && (u.itemIds||[]).some(iid=>ITEM_CATALOG[iid] && ITEM_CATALOG[iid].isRelic)){
@@ -6226,8 +7726,25 @@ function renderFrame(){
     fill.setAttribute('fill', u.hp/u.maxhp>0.35 ? '#7bbf6a' : '#c94d3d');
     g.appendChild(fill);
 
+    if(stacksEnabled && u.champId==='zeph' && u.team==='player'){
+      const staminaBar = document.createElementNS('http://www.w3.org/2000/svg','g');
+      const staminaLabel = document.createElementNS('http://www.w3.org/2000/svg','title');
+      staminaLabel.textContent = `Estamina: ${(u.stamina??4).toFixed(1)} / 4`;
+      staminaBar.appendChild(staminaLabel);
+      for(const [width, fill] of [[barW,'#172837'],[barW*(u.stamina??4)/4,'#75ddff']]){
+        const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        for(const [key,value] of Object.entries({x:drawX-barW/2,y:drawY+barYOffset+barH+8,width,height:3,rx:1,fill})) rect.setAttribute(key,value);
+        staminaBar.appendChild(rect);
+      }
+      g.appendChild(staminaBar);
+    }
     const manaThresh = SPECIAL_CHARGE_THRESHOLD[u.special];
     if(manaThresh){
+      if(u.experimentalSpecial){
+        const title = document.createElementNS('http://www.w3.org/2000/svg','title');
+        title.textContent = ENEMY_CYCLIC_SPECIALS[u.experimentalSpecial].name;
+        g.appendChild(title);
+      }
       const manaY = drawY+barYOffset+barH+2;
       const manaProgress = (u.hitCount % manaThresh) / manaThresh;
       const manaTrack = document.createElementNS('http://www.w3.org/2000/svg','rect');
@@ -6599,23 +8116,135 @@ function startBattleLoopIfNeeded(){
   lastTs = null; frameCount=0; fpsTimer=0;
   requestAnimationFrame(loop);
 }
+const frameProfile = invasionQaParams.get('profile')==='1' ? [] : null;
+let frameSampleIndex = 0;
+let frameCaptureActive = false;
+let framePathMs = 0, framePathCalls = 0, frameTargetMs = 0, frameTargetCalls = 0;
+const skipHiddenArena = invasionQaParams.get('renderHidden')!=='1';
+if(frameProfile){
+  window.FerroFrameProfile = {
+    snapshot:()=>frameProfile.slice(),
+    reset:()=>{ frameProfile.length = 0; frameSampleIndex = 0; }
+  };
+  const panel = document.createElement('details');
+  panel.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:90;max-width:min(520px,95vw);background:#16191e;color:#fff;padding:8px';
+  panel.innerHTML = '<summary>Diagnóstico de desempenho</summary><div></div><pre style="white-space:pre-wrap"></pre>';
+  const output = panel.querySelector('pre');
+  const capture = ()=>{
+    const frames = window.FerroFrameProfile.snapshot();
+    const column = key=>frames.map(frame=>frame[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+    const mean = values=>values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
+    const intervals = column('frameIntervalMs').filter(value=>value>0);
+    const percentile = p=>intervals[Math.max(0,Math.ceil(p*intervals.length)-1)] ?? null;
+    const averageMs = mean(intervals);
+    const means = Object.fromEntries(['workMs','simulationAndCameraMs','animationsMs','embersMs','comboMs','renderMs','pathMs','pathCalls','targetMs','targetCalls','arenaRedraws','activeUnits','floatingTexts','castEffects','arenaNodes']
+      .map(key=>[key,mean(column(key))]));
+    return {build:EXPERIMENTAL_BUILD, browser:navigator.userAgent, samples:frames.length,
+      fps:averageMs ? 1000/averageMs : null, averageMs, medianMs:percentile(.5), p95Ms:percentile(.95), p99Ms:percentile(.99), means, frames};
+  };
+  const show = ()=>{
+    const {frames,...summary} = capture();
+    output.textContent = JSON.stringify(summary,(_,value)=>typeof value==='number'?Number(value.toFixed(2)):value,2);
+  };
+  for(const [label,action] of [
+    ['Iniciar',()=>{ frameCaptureActive=true; output.textContent='Capturando…'; }],
+    ['Reiniciar',()=>{ window.FerroFrameProfile.reset(); frameCaptureActive=true; output.textContent='Capturando…'; }],
+    ['Encerrar',()=>{ frameCaptureActive=false; show(); }],
+    ['Exportar JSON',()=>downloadMatchReport(capture(),'ferro-frame-profile.json')]
+  ]){
+    const button = document.createElement('button');
+    button.type='button';
+    button.textContent=label;
+    button.onclick=action;
+    panel.querySelector('div').append(button);
+  }
+  document.body.append(panel);
+}
 function loop(ts){
   if(lastTs===null) lastTs = ts;
   const rawDt = ts - lastTs;
   lastTs = ts;
   frameCount++; fpsTimer += rawDt;
   if(fpsTimer >= 1000){ document.getElementById('fps').textContent = 'FPS: '+frameCount; frameCount=0; fpsTimer=0; }
+  const frameStart = frameCaptureActive ? performance.now() : 0;
+  if(frameCaptureActive) framePathMs = framePathCalls = frameTargetMs = frameTargetCalls = 0;
+  const shouldRenderArena = !skipHiddenArena || battleActive || document.getElementById('screen-battle').classList.contains('active');
   updateDramaticCheck();
   updateCamera(rawDt);
   const dt = dramaticActive ? rawDt*0.4 : rawDt; // câmera lenta discreta no momento dramático
   if(battleActive){
-    updateBattleLogic(dt);
-    if(fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
-    else if(fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
+    advanceBattleTick(dt);
+    if(battleActive && fractureState==='idle' && ts>=fractureNextAt) triggerFracture(ts);
+    else if(battleActive && fractureState==='active' && ts>=fractureEndAt) healFracture(ts);
   }
-  updateAnimations(dt);
-  updateEmberEvents();
-  updateComboState();
-  renderFrame();
+  if(!frameCaptureActive){
+    updateAnimations(dt);
+    updateEmberEvents();
+    updateComboState();
+    if(shouldRenderArena){
+      renderFrame();
+      window.Arena3D?.frame(units);
+    }
+  } else {
+    const animationStart = performance.now();
+    updateAnimations(dt);
+    const emberStart = performance.now();
+    updateEmberEvents();
+    const comboStart = performance.now();
+    updateComboState();
+    const renderStart = performance.now();
+    if(shouldRenderArena){
+      renderFrame();
+      window.Arena3D?.frame(units);
+    }
+    const end = performance.now();
+    frameProfile[frameSampleIndex++ % 600] = {
+      wave, phase:battleActive?'battle':document.querySelector('.screen.active')?.id,
+      speed:window.FerroBattleTime?.getSpeed(),
+      frameIntervalMs:rawDt, workMs:end-frameStart,
+      simulationAndCameraMs:animationStart-frameStart,
+      animationsMs:emberStart-animationStart, embersMs:comboStart-emberStart,
+      comboMs:renderStart-comboStart, renderMs:end-renderStart,
+      pathMs:framePathMs,pathCalls:framePathCalls,targetMs:frameTargetMs,targetCalls:frameTargetCalls,
+      arenaRedraws:Number(shouldRenderArena),
+      activeUnits:units.reduce((count, unit)=>count+Number(unit.alive),0),
+      floatingTexts:floatingTexts.length, castEffects:castEffects.length,
+      arenaNodes:svg.childElementCount
+    };
+  }
   requestAnimationFrame(loop);
+}
+
+refreshContinueCard();
+
+// Explicitly launched by QA. Never starts a fixture on refresh.
+if(transitionQa){
+  const transitionButton = document.createElement('button');
+  transitionButton.className = 'ghost-btn';
+  transitionButton.textContent = 'QA · Testar ondas 5 → 6 → 7';
+  transitionButton.addEventListener('click', ()=>{
+    if(inMatch || battleActive || waveAssemblyPending) return;
+    if(loadGameSnapshot()){
+      showAppToast('Já existe uma preparação de QA. Use Continuar partida.');
+      return;
+    }
+    const progress = {
+      frosk:{level:5,stars:2,copies:0,xp:0,itemIds:[],stance:'aggressive'},
+      ferrha:{level:5,stars:2,copies:0,xp:0,itemIds:[]},
+      voss:{level:5,stars:2,copies:0,xp:0,itemIds:[]}
+    };
+    const snapshot = {
+      wave:5,lastWonWave:4,teamP1:Object.keys(progress),owned:progress,
+      coins:74,itemInventory:{},currentStarterChamp:'frosk',currentEnemyCount:2
+    };
+    try{ localStorage.setItem(PREP_SAVE_KEY,JSON.stringify(snapshot)); }
+    catch(error){
+      console.error('Falha ao gravar preparação de QA',error);
+      showAppToast('Não foi possível gravar a preparação de QA.');
+      return;
+    }
+    refreshContinueCard();
+    resumeSavedGame();
+  });
+  document.getElementById('mode-continue').after(transitionButton);
 }

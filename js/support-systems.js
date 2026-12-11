@@ -112,10 +112,13 @@
     if(!target||real<=0) return;
     if(target.team==='player'){
       const ts=statFor(target.champId);
-      if(ts) ts.healingReceived+=real;
+      if(ts){
+        ts.healingReceived+=real;
+        if(source===target) ts.selfHealing=(ts.selfHealing||0)+real;
+      }
       tickDirectReceived.set(target.id,(tickDirectReceived.get(target.id)||0)+real);
     }
-    if(source&&source.team==='player'&&SUPPORT_IDS.has(source.champId)){
+    if(source&&source!==target&&source.team==='player'&&SUPPORT_IDS.has(source.champId)){
       const ss=statFor(source.champId);
       if(ss) ss.healingDone+=real;
     }
@@ -318,17 +321,18 @@
           block.style.cssText='margin-top:16px;padding-top:12px;border-top:1px solid #3a3f47;';
           block.innerHTML=`
             <div style="font-family:'Oswald',sans-serif;color:var(--gold);margin-bottom:8px;">SUPORTE & CURA</div>
-            <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--steel);padding:0 6px 6px;">
-              <div>Stack User</div><div>Cura recebida</div><div>Cura feita</div><div>Amplificação</div><div>Participação</div>
+            <div style="display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:6px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--steel);padding:0 6px 6px;">
+              <div>Stack User</div><div>Cura recebida</div><div>Autocura</div><div>Cura de suporte</div><div>Amplificação</div><div>Participação</div>
             </div>
             ${ids.map(id=>{
               const s=statFor(id)||{};
               const isSupport=SUPPORT_IDS.has(id);
               const impact=(s.healingDone||0)+(s.amplificationGiven||0);
               const pct=isSupport&&totalSupport>0?Math.round(impact/totalSupport*100):0;
-              return `<div style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;gap:6px;padding:6px;font-family:'JetBrains Mono',monospace;font-size:10px;border-top:1px solid #252a31;${isSupport?'background:rgba(105,164,103,.06);':''}">
+              return `<div style="display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:6px;padding:6px;font-family:'JetBrains Mono',monospace;font-size:10px;border-top:1px solid #252a31;${isSupport?'background:rgba(105,164,103,.06);':''}">
                 <div>${CHAMPION_CATALOG[id].name}${isSupport?' · SUPORTE':''}</div>
                 <div>${Math.round(s.healingReceived||0)}</div>
+                <div>${Math.round(s.selfHealing||0)}</div>
                 <div>${isSupport?Math.round(s.healingDone||0):'—'}</div>
                 <div>${isSupport?Math.round(s.amplificationGiven||0):'—'}</div>
                 <div>${isSupport?pct+'%':'—'}</div>

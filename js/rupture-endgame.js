@@ -112,8 +112,8 @@
   try{
     if(typeof randomEnemyWave==='function'){
       const baseRandom=randomEnemyWave;
-      randomEnemyWave=function(waveNum){
-        const picks=baseRandom(waveNum);
+      randomEnemyWave=function(...args){
+        const picks=baseRandom.apply(this,args);
         if(!isPve() || !Array.isArray(picks)) return picks;
         const aposta=stacks('aposta_rachadura');
         const titas=stacks('rupture_titas');
@@ -458,7 +458,7 @@
         }
         const go=()=>{ basePrep(); ensureForgeButton(); };
         const marker=`rupture_checkpoint_${w}`;
-        if(isPve() && w>=80 && w%10===0 && !has(marker)) showRuptureChoice(go);
+        if((typeof ruptureEnabled==='undefined' || !ruptureEnabled) && isPve() && w>=80 && w%10===0 && !has(marker)) showRuptureChoice(go);
         else go();
       };
     }

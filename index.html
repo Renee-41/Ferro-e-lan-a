@@ -13,9 +13,9 @@
 <script src="./js/analytics.js"></script>
 <!-- Firebase (Firestore) — usado só pro Placar (leaderboard). Precisa de internet pra funcionar;
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
-<script type="module" src="./js/firebase.js"></script>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://firestore.googleapis.com blob:">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-remake02-notas01">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
 <link rel="stylesheet" href="./css/overhaul-v1-fixes.css?v=original-intro-20260910">
 <link rel="stylesheet" href="./css/game-release.css?v=1.0">
@@ -29,7 +29,20 @@
 <canvas id="intro-canvas"></canvas>
 
 <div id="intro-preshow">
-  <div id="intro-splash-text"></div>
+  <div id="intro-atmos" aria-hidden="true">
+    <div class="intro-horizon"></div>
+    <div class="intro-fog intro-fog-a"></div>
+    <div class="intro-fog intro-fog-b"></div>
+    <div class="intro-rays"></div>
+    <div class="intro-omen"></div>
+    <div class="intro-vignette"></div>
+  </div>
+  <div id="intro-credits" role="presentation">
+    <div class="intro-credit" data-credit="studio"><span class="intro-credit-rule"></span><strong>RACHADURA STUDIOS</strong><span class="intro-credit-rule"></span></div>
+    <div class="intro-credit" data-credit="partner"><em>em parceria com</em><strong>FORJA COLETIVA</strong></div>
+    <div class="intro-credit intro-credit-author" data-credit="author"><em>jogo original criado por</em><strong>ENZO D. JESUS</strong><span class="intro-credit-rule"></span></div>
+    <div class="intro-credit" data-credit="presents"><strong>RENEE41</strong><em>apresenta</em></div>
+  </div>
   <div id="intro-sound-hint">🔇 Toque em qualquer lugar pra ativar o som</div>
   <div id="intro-volume-control">
     🎵 <input type="range" id="intro-volume-slider" min="0" max="100" value="70">
@@ -40,17 +53,38 @@
 <div id="intro-screen" style="display:none;">
   <div id="intro-sparks-container"></div>
   <div id="intro-glow-wrap"><div id="intro-glow"></div></div>
-  <div id="intro-title">
-    <span class="intro-word" id="intro-word1">FERRO</span>
-    <span class="intro-amp">&amp;</span>
-    <span class="intro-word" id="intro-word2">LANÇA</span>
+  <div id="intro-mist" aria-hidden="true"><i></i><i></i><i></i></div>
+  <svg id="intro-shatter" aria-hidden="true" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><path pathLength="1" style="--i:0" d="M0.0 80.0 L34.3 104.7 L71.1 125.5 L116.8 131.6 L139.8 174.9 L174.6 198.9 L219.5 206.3 L247.8 240.9 L295.5 243.8 L320.7 283.4 L360.0 300.0 M116.8 131.6 L116.6 150.4 L111.1 169.4 L120.5 187.7 L115.3 206.7 L121.4 225.1 M219.5 206.3 L244.6 212.6 L269.0 208.1 L293.3 200.7 L318.3 206.6 L342.6 198.9"/><path pathLength="1" style="--i:1" d="M1600.0 60.0 L1560.8 76.7 L1522.9 95.7 L1495.3 131.4 L1448.8 136.3 L1429.3 185.3 L1385.9 195.0 L1352.0 220.5 L1313.0 237.6 L1276.0 257.9 L1240.0 280.0 M1495.3 131.4 L1475.3 111.2 L1446.6 107.4 L1419.6 100.3 L1398.2 82.7 L1375.4 67.8 M1385.9 195.0 L1385.8 225.7 L1361.8 249.7 L1364.6 281.2 L1357.0 309.8 L1345.6 337.3"/><path pathLength="1" style="--i:2" d="M0.0 820.0 L43.2 806.9 L77.8 779.1 L106.2 740.5 L143.8 717.8 L193.9 716.7 L232.3 695.5 L268.2 669.7 L308.9 652.4 L348.8 633.7 L380.0 600.0 M106.2 740.5 L125.0 749.2 L145.0 754.8 L166.6 755.8 L181.4 775.6 L203.3 775.8 M232.3 695.5 L247.2 706.7 L265.7 707.5 L280.1 720.1 L299.4 718.7 L316.2 724.4"/><path pathLength="1" style="--i:3" d="M1600.0 860.0 L1553.5 849.4 L1517.7 821.9 L1494.6 774.4 L1441.7 773.9 L1405.8 746.6 L1368.0 722.3 L1343.1 677.6 L1291.0 675.9 L1263.9 634.7 L1220.0 620.0 M1494.6 774.4 L1494.0 753.7 L1476.0 738.7 L1480.9 716.2 L1463.6 700.9 L1463.9 680.0 M1368.0 722.3 L1357.5 700.2 L1355.9 674.1 L1332.8 657.6 L1332.0 631.2 L1318.3 610.5"/><path pathLength="1" style="--i:4" d="M560.0 0.0 L559.7 30.5 L596.0 36.7 L608.8 58.5 L612.6 86.3 L620.6 111.3 L644.8 125.5 L660.6 145.3 L677.7 164.2 L685.7 189.2 L700.0 210.0 M608.8 58.5 L624.5 64.8 L642.0 66.4 L658.0 71.7 L674.1 76.9 L687.6 88.9 M644.8 125.5 L642.8 144.6 L653.3 162.9 L650.0 182.1 L657.8 200.5 L652.2 220.0"/><path pathLength="1" style="--i:5" d="M1080.0 900.0 L1070.2 876.1 L1051.8 858.7 L1028.7 844.7 L1019.7 820.3 L1014.2 793.1 L1002.3 770.8 L978.2 757.6 L969.8 732.7 L946.2 719.1 L930.0 700.0 M1028.7 844.7 L1021.8 829.6 L1030.6 813.7 L1019.3 798.8 L1029.1 782.9 L1025.0 767.6 M1002.3 770.8 L972.6 770.2 L946.1 759.9 L920.0 748.0 L891.8 742.8 L866.9 727.3"/><path pathLength="1" style="--i:6" d="M0.0 440.0 L31.5 428.2 L61.7 429.4 L89.2 457.0 L121.3 439.5 L151.0 445.0 L179.4 463.5 L208.8 472.9 L241.4 449.7 L269.9 468.0 L300.0 470.0 M89.2 457.0 L103.2 469.0 L112.4 484.7 L120.1 501.7 L137.3 510.9 L146.0 527.1 M179.4 463.5 L191.7 455.0 L204.0 446.4 L202.3 426.3 L218.5 421.1 L225.2 407.9"/><path pathLength="1" style="--i:7" d="M1600.0 470.0 L1571.0 458.3 L1538.0 477.2 L1511.0 450.6 L1481.0 446.4 L1452.1 434.6 L1421.1 437.6 L1389.7 444.6 L1361.6 425.7 L1328.2 447.4 L1300.0 430.0 M1511.0 450.6 L1485.5 465.0 L1465.4 487.5 L1439.2 501.0 L1415.6 518.2 L1389.7 532.1 M1421.1 437.6 L1418.1 422.3 L1409.1 410.7 L1400.4 398.9 L1395.9 384.6 L1383.2 375.1"/></svg>
+  <div id="intro-burst-flash" aria-hidden="true"></div>
+  <div id="intro-lockup">
+    <div id="intro-title">
+      <span class="intro-word" id="intro-word1">FERRO</span>
+      <span class="intro-amp">&amp;</span>
+      <span class="intro-word" id="intro-word2">LANÇA</span>
+    </div>
+    <div id="intro-rift-zone" aria-hidden="true">
+      <svg id="intro-rift" viewBox="0 0 600 120" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="intro-rift-heat" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#fff4ff"/><stop offset=".25" stop-color="#f2b6ff"/><stop offset=".7" stop-color="#b44cf0"/><stop offset="1" stop-color="#6a1fb0"/>
+          </radialGradient>
+        </defs>
+        <path class="intro-rift-halo" d="M10.0 66.0 L23.0 57.8 L36.4 67.6 L49.6 68.0 L62.6 58.9 L76.0 68.7 L89.0 58.1 L102.1 57.9 L115.4 62.7 L128.8 69.7 L141.9 66.2 L155.1 68.1 L168.2 64.1 L181.4 66.6 L194.5 60.1 L207.7 62.9 L221.0 65.1 L234.1 62.8 L247.4 68.5 L260.3 54.8 L273.5 55.7 L286.8 58.1 L300.0 60.0 L313.1 54.6 L326.5 67.9 L339.4 52.6 L352.6 52.8 L366.0 63.7 L379.0 54.3 L392.2 53.9 L405.6 64.6 L418.6 54.5 L432.0 64.0 L444.8 49.6 L458.1 53.3 L471.2 47.8 L484.7 64.2 L497.8 59.2 L510.9 53.5 L524.1 53.4 L537.4 60.8 L550.3 47.8 L563.5 48.3 L576.9 57.8 L590.0 54.0"/>
+        <g class="intro-rift-branches"><path class="intro-rift-branch" style="--i:0" d="M273.5 55.7 L270.9 50.7 L270.2 45.1 L269.1 39.7 L266.9 34.6"/><path class="intro-rift-branch" style="--i:1" d="M247.4 68.5 L249.6 63.0 L254.3 59.2 L256.0 53.4 L260.5 49.4"/><path class="intro-rift-branch" style="--i:2" d="M207.7 62.9 L210.8 69.0 L213.9 75.1 L217.5 80.9 L223.6 84.8"/><path class="intro-rift-branch" style="--i:3" d="M168.2 64.1 L162.3 58.7 L160.7 50.1 L153.4 45.7 L149.5 38.8"/><path class="intro-rift-branch" style="--i:4" d="M128.8 69.7 L123.3 65.3 L119.7 59.5 L116.3 53.6 L111.7 48.6"/><path class="intro-rift-branch" style="--i:5" d="M89.0 58.1 L91.9 61.7 L96.5 63.9 L99.5 67.5 L102.0 71.7"/><path class="intro-rift-branch" style="--i:6" d="M49.6 68.0 L51.5 59.7 L52.4 51.4 L50.1 42.9 L51.7 34.7"/><path class="intro-rift-branch" style="--i:7" d="M326.5 67.9 L327.9 62.3 L333.7 60.5 L334.6 54.6 L339.7 52.1"/><path class="intro-rift-branch" style="--i:8" d="M352.6 52.8 L349.1 56.3 L346.6 60.3 L345.8 64.8 L345.9 69.8"/><path class="intro-rift-branch" style="--i:9" d="M392.2 53.9 L395.7 57.0 L397.2 62.1 L401.1 64.8 L405.1 67.5"/><path class="intro-rift-branch" style="--i:10" d="M432.0 64.0 L430.4 59.2 L434.0 56.1 L434.6 52.0 L437.1 48.5"/><path class="intro-rift-branch" style="--i:11" d="M471.2 47.8 L473.8 56.1 L473.5 64.5 L469.0 72.9 L472.0 81.2"/><path class="intro-rift-branch" style="--i:12" d="M510.9 53.5 L506.5 58.5 L502.6 64.0 L496.0 67.1 L493.0 73.4"/><path class="intro-rift-branch" style="--i:13" d="M550.3 47.8 L548.6 51.3 L547.4 55.0 L544.4 57.8 L543.4 61.7"/></g>
+        <path class="intro-rift-core" d="M10.0 65.8 L23.0 57.5 L36.4 67.3 L49.6 67.6 L62.6 58.5 L76.0 68.2 L89.0 57.5 L102.1 57.2 L115.4 62.0 L128.8 68.9 L141.9 65.3 L155.1 67.1 L168.2 63.1 L181.4 65.5 L194.5 58.9 L207.7 61.6 L221.0 63.7 L234.1 61.3 L247.4 67.0 L260.3 53.2 L273.5 53.9 L286.8 56.3 L300.0 58.0 L300.0 58.0 L313.1 52.8 L326.5 66.1 L339.4 50.9 L352.6 51.2 L366.0 62.3 L379.0 52.9 L392.2 52.6 L405.6 63.4 L418.6 53.4 L432.0 63.0 L444.8 48.6 L458.1 52.5 L471.2 47.0 L484.7 63.5 L497.8 58.6 L510.9 52.9 L524.1 52.9 L537.4 60.4 L550.3 47.5 L563.5 48.0 L576.9 57.6 L590.0 53.8 L590.0 54.2 L576.9 58.1 L563.5 48.6 L550.3 48.2 L537.4 61.2 L524.1 53.9 L510.9 54.0 L497.8 59.8 L484.7 64.9 L471.2 48.6 L458.1 54.2 L444.8 50.5 L432.0 65.1 L418.6 55.6 L405.6 65.8 L392.2 55.2 L379.0 55.7 L366.0 65.2 L352.6 54.3 L339.4 54.2 L326.5 69.6 L313.1 56.5 L300.0 62.0 L300.0 62.0 L286.8 60.0 L273.5 57.5 L260.3 56.5 L247.4 70.1 L234.1 64.2 L221.0 66.4 L207.7 64.1 L194.5 61.3 L181.4 67.7 L168.2 65.1 L155.1 69.0 L141.9 67.0 L128.8 70.4 L115.4 63.4 L102.1 58.5 L89.0 58.6 L76.0 69.2 L62.6 59.4 L49.6 68.3 L36.4 68.0 L23.0 58.1 L10.0 66.2 Z"/>
+      </svg>
+      <div id="intro-burst"><i></i></div>
+      <div id="intro-rift-motes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div id="intro-subtitle"><span>além da rachadura</span></div>
+    <div id="intro-subtitle-ornament" aria-hidden="true"><b></b><i></i><b></b></div>
   </div>
-  <div id="intro-subtitle">um tático hexagonal</div>
-  <div id="intro-crack"></div>
-  <button id="intro-press-start-btn">PRESS START</button>
+  <div id="intro-crack" aria-hidden="true"></div>
+  <button type="button" id="intro-press-start-btn" disabled>PRESS START</button>
 </div>
 
 <div id="top-utility-bar">
+  <button id="rupture-blessing" type="button" class="ghost-btn" hidden aria-label="Bênção ativa: Soberania da Rachadura">✧ Soberania da Rachadura</button>
   <span id="global-prep-timer" style="display:none;"></span>
   <button id="patchnotes-btn" title="Notas de atualização" style="position:relative;">📋 Notas<span id="patchnotes-dot"></span></button>
   <button id="tutorial-btn" title="Tutorial">📖 Tutorial</button>
@@ -61,6 +95,66 @@
     <strong style="color:var(--molten);text-transform:uppercase;letter-spacing:1px;font-size:12px;">Notas de atualização</strong>
     <button id="patchnotes-close" style="background:none;border:none;color:var(--steel);font-size:16px;cursor:pointer;line-height:1;">×</button>
   </div>
+
+  <section id="release-notes-adr" class="release-notes" aria-labelledby="release-notes-adr-title">
+    <h3 id="release-notes-adr-title">V1.0 — ALÉM DA RACHADURA</h3>
+    <p>Uma nova ameaça surgiu. Prepare seus Stack Users, adapte suas estratégias e descubra o que existe além da rachadura.
+</p>
+    <section class="adr-notes-category">
+      <h4>Novos Stack Users</h4>
+      <ul>
+        <li><strong>Vulkan — Têmpera:</strong> fortalece temporariamente os bônus de equipamento de um aliado próximo.</li>
+        <li><strong>Nymara — Maré Serena:</strong> remove efeitos de controle elegíveis e protege temporariamente contra novos atrasos de ação.</li>
+        <li><strong>Kairo:</strong> interrompe habilidades especiais inimigas elegíveis. O golpe comum ainda acontece.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Reformulações de personagens</h4>
+      <ul>
+        <li><strong>Ímã:</strong> o Domínio Ferromagnético permite roubar atributos e copiar habilidades especiais compatíveis. São até três usos por onda, com ou sem Ferrha.</li>
+        <li><strong>Ferrha:</strong> o Vínculo Ferromagnético com Ímã continua concedendo bônus de combate. A presença de Ferrha não aumenta os usos do Domínio.</li>
+        <li><strong>Nyx:</strong> após um abate, Instinto Predatório pode fazê-la avançar e fortalecer apenas seu próximo impacto, inclusive em Rajada.</li>
+        <li><strong>Pyra:</strong> ataques diretos aplicam Combustão. Inimigos afetados explodem ao morrer, sem espalhar novas queimaduras.</li>
+        <li><strong>Zeph:</strong> usa Estamina para disparar em movimento e aumentar temporariamente a cadência de ataque. Recupera Estamina em repouso.</li>
+        <li><strong>Raio:</strong> fica imune durante o Combo Relâmpago. Na Sobrecarga, recupera vida e passa por um período de vulnerabilidade sem ações normais.</li>
+        <li><strong>Voltra:</strong> o puxão magnético alcança até cinco hexágonos. Dano e controle seguem suas próprias regras de alcance.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Novos desafios</h4>
+      <ul>
+        <li>Invasões com reforços inimigos durante o combate e novos ataques especiais de inimigos.</li>
+        <li>Neblina de guerra, silhuetas e posturas estratégicas individuais para os Stack Users.</li>
+        <li>Novos desafios nas ondas avançadas.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Evento secreto — A Ruptura</h4>
+      <p>Algo desconhecido aguarda aqueles que avançam além dos limites conhecidos.</p>
+      <p>Um novo evento especial traz decisões, consequências, desafios e recompensas inéditas.</p>
+      <p><strong>Nem tudo que existe além da rachadura deve ser despertado.</strong></p>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Progressão e conquistas</h4>
+      <ul>
+        <li>Novas conquistas e relatórios de combate ampliados, com estatísticas individuais e por onda e exportação em JSON.</li>
+        <li>Retomada da campanha na preparação entre ondas e migração dos saves anteriores da V1.0, preservando o save original.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Áudio e apresentação</h4>
+      <ul>
+        <li>Nova abertura cinematográfica de Além da Rachadura.</li>
+        <li>Trilha musical de combate ampliada, mini-player integrado e controles independentes de música e efeitos.</li>
+        <li>Arena 3D normal e variante corrompida com texturas, além de melhorias visuais e de interface.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Placar</h4>
+      <p>O histórico de partidas permanece disponível, com ordenação por partidas recentes e maiores recordes.</p>
+      <p>Novas publicações e curtidas estão temporariamente suspensas.</p>
+    </section>
+  </section>
 
   <section id="release-notes-v1" class="release-notes" aria-labelledby="release-notes-v1-title">
     <h3 id="release-notes-v1-title">V1.0 · Atualização de interface e áudio</h3>
@@ -405,7 +499,7 @@
   <button class="nav-btn" data-screen="recommended">Itens Recomendados</button>
   <button class="nav-btn" data-screen="achievements">Conquistas</button>
   <button class="nav-btn" data-screen="profile">Perfil</button>
-  <button class="nav-btn" data-screen="leaderboard">🏆 Placar</button>
+  <button class="nav-btn" data-screen="leaderboard" hidden style="display:none">🏆 Placar</button>
   <button class="nav-btn" data-screen="settings">⚙️ Configurações</button>
   <button class="nav-btn" data-screen="battle" id="nav-battle-btn" style="display:none;">Batalha</button>
   <div class="coin-badge">🪙 <span id="coin-count">0</span> moedas</div>
@@ -445,6 +539,7 @@
       <button type="button" data-shop-screen="shop" aria-current="true" class="ghost-btn active">Stacks</button>
       <button type="button" data-shop-screen="items" class="ghost-btn">Itens</button>
     </nav>
+    <p id="shop-battle-purchase-note" hidden>Compras e mudanças de equipamento entram em vigor no próximo combate.</p>
     <div class="grid-cards" id="shop-cards"></div>
   </div>
 </div>
@@ -505,7 +600,7 @@
 <div class="screen" id="screen-leaderboard">
   <div class="panel">
     <h2>🏆 Placar</h2>
-    <div class="subtitle" style="margin-bottom:14px;">Resultados de todo mundo que jogou. Precisa de internet pra carregar.</div>
+    <div class="subtitle" style="margin-bottom:14px;">Histórico competitivo. Novas publicações e curtidas estão temporariamente suspensas.</div>
     <div id="leaderboard-status" class="subtitle"></div>
     <div id="leaderboard-list" style="display:flex; flex-direction:column; gap:12px;"></div>
   </div>
@@ -556,6 +651,7 @@
       <button class="ghost-btn item-filter-btn" data-itemfilter="longa_distancia">🏹 Longa distância</button>
       <button class="ghost-btn item-filter-btn" data-itemfilter="suporte">✨ Suporte</button>
     </div>
+    <p id="items-battle-purchase-note" hidden>Compras e mudanças de equipamento entram em vigor no próximo combate.</p>
     <div class="grid-cards" id="item-cards"></div>
   </div>
 </div>
@@ -663,9 +759,12 @@
 </div>
 
 <audio id="battle-music" preload="none" src="./assets/audio/smoldering-resolve.m4a"></audio>
-<script src="./js/game.js?v=1.0"></script>
+<script src="./js/save-compat.js?v=adr-rc2"></script>
+<script>window.FerroDistribution = "official";</script>
+<script src="./js/leaderboard-read.js?v=adr-rc2"></script>
+<script src="./js/game.js?v=adr-rc2-intro-remake02-notas01"></script>
 <script src="./js/game-version.js?v=1.0" data-version-url="./version.json"></script>
-<script src="./js/camera-controls.js?v=1.0"></script>
+<script src="./js/camera-controls.js?v=adr-notas01"></script>
 <script src="./js/arena-scene.js"></script>
 </body>
 </html>

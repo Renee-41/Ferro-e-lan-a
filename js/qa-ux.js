@@ -3,7 +3,7 @@
   if(window.__ferroQaUxV1) return;
   window.__ferroQaUxV1=true;
 
-  const CLT_KEY='ferroLancaCltMode';
+  const CLT_KEY=window.FerroDistribution==='official' ? 'ferroLancaCltMode_ADR' : 'ferroLancaCltMode';
   let cltMode=false;
   try{ cltMode=localStorage.getItem(CLT_KEY)==='1'; }catch(_){ }
 
@@ -168,7 +168,7 @@
     if(trash){ trash.style.display='none'; trash.setAttribute('aria-hidden','true'); }
     document.querySelectorAll('.inv-tile').forEach(t=>{
       const id=t.dataset.itemId;
-      if(id&&typeof ITEM_CATALOG!=='undefined'&&ITEM_CATALOG[id]) t.title=ITEM_CATALOG[id].name+' — clique para vender; arraste até um slot para equipar';
+      if(!mobileEquipMode&&id&&typeof ITEM_CATALOG!=='undefined'&&ITEM_CATALOG[id]) t.title=ITEM_CATALOG[id].name+' — clique para vender; arraste até um slot para equipar';
     });
   }
 
