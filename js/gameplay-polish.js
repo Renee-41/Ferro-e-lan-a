@@ -168,7 +168,7 @@
     ['qa-run-flow','js/qa-run-flow.js?v=qa-run-flow-rc2'],
     ['character-interactions','js/character-interactions.js?v=character-interactions-1'],
     ['ui-control-placement','js/ui-control-placement.js?v=ui-control-placement-1'],
-    ['qa-patchnotes','js/qa-patchnotes.js?v=1.0'],
+    ['qa-patchnotes','js/qa-patchnotes.js?v=adr-notas01'],
     ['cinematic-slow-patch','js/cinematic-slow-patch.js?v=cinematic-slow-1']
   ].forEach(([key,src])=>{
     if(document.querySelector(`script[data-ferro-module="${key}"]`)) return;

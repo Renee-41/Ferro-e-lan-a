@@ -233,6 +233,16 @@
   #patchnotes-panel ul{ margin:0; padding-left:16px; }
   #patchnotes-panel li{ font-size:11px; color:var(--steel); line-height:1.5; margin-bottom:8px; }
   #patchnotes-panel li strong{ color:#eae4d8; }
+  #release-notes-adr{ margin-bottom:22px; color:#e6dcea; font-size:13px; line-height:1.5; }
+  #release-notes-adr h3{ margin:0 0 8px; color:#e6bbff; font-family:Oswald,sans-serif; font-size:20px; }
+  #release-notes-adr .adr-notes-category{
+    margin-top:10px; padding:10px 12px; border:1px solid #513963;
+    border-left:3px solid #aa72c8; border-radius:6px; background:#231b29;
+  }
+  #release-notes-adr h4{ margin:0 0 6px; color:#e6bbff; font-size:14px; }
+  #release-notes-adr p{ margin:0 0 6px; }
+  #release-notes-adr li{ font-size:inherit; color:inherit; }
+  #release-notes-adr :is(p,li):last-child{ margin-bottom:0; }
   #guided-tutorial-btn{
     border-color:var(--molten); color:var(--molten);
   }

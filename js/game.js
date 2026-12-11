@@ -645,7 +645,7 @@ document.getElementById('guided-tutorial-btn').addEventListener('click', ()=>{
 document.getElementById('patchnotes-btn').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.toggle('open');
   document.getElementById('patchnotes-dot').classList.remove('show');
-  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'), GAME_VERSION); }catch(e){}
+  try{ localStorage.setItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'), RELEASE_NOTES_VERSION); }catch(e){}
 });
 document.getElementById('patchnotes-close').addEventListener('click', ()=>{
   document.getElementById('patchnotes-panel').classList.remove('open');
@@ -1583,7 +1583,8 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake02';
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake02-notas01';
+const RELEASE_NOTES_VERSION = 'v1.0-alem-da-rachadura';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = officialDistribution ? ' · Além da Rachadura' : ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
@@ -1595,7 +1596,7 @@ buildLabel.closest('h1').nextElementSibling.textContent =
 // tá jogando pela primeira vez (o importante aqui é "você já leu ISSO", não "mudou algo").
 try{
   const notesReadVersion = localStorage.getItem(experimentalStorageKey('ferroLancaExperimentalNotesReadVersion'));
-  if(notesReadVersion !== GAME_VERSION){
+  if(notesReadVersion !== RELEASE_NOTES_VERSION){
     document.getElementById('patchnotes-dot').classList.add('show');
   }
 }catch(e){}

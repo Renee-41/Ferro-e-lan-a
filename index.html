@@ -15,7 +15,7 @@
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-remake02">
+<link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-remake02-notas01">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
 <link rel="stylesheet" href="./css/overhaul-v1-fixes.css?v=original-intro-20260910">
 <link rel="stylesheet" href="./css/game-release.css?v=1.0">
@@ -95,6 +95,66 @@
     <strong style="color:var(--molten);text-transform:uppercase;letter-spacing:1px;font-size:12px;">Notas de atualização</strong>
     <button id="patchnotes-close" style="background:none;border:none;color:var(--steel);font-size:16px;cursor:pointer;line-height:1;">×</button>
   </div>
+
+  <section id="release-notes-adr" class="release-notes" aria-labelledby="release-notes-adr-title">
+    <h3 id="release-notes-adr-title">V1.0 — ALÉM DA RACHADURA</h3>
+    <p>Uma nova ameaça surgiu. Prepare seus Stack Users, adapte suas estratégias e descubra o que existe além da rachadura.
+</p>
+    <section class="adr-notes-category">
+      <h4>Novos Stack Users</h4>
+      <ul>
+        <li><strong>Vulkan — Têmpera:</strong> fortalece temporariamente os bônus de equipamento de um aliado próximo.</li>
+        <li><strong>Nymara — Maré Serena:</strong> remove efeitos de controle elegíveis e protege temporariamente contra novos atrasos de ação.</li>
+        <li><strong>Kairo:</strong> interrompe habilidades especiais inimigas elegíveis. O golpe comum ainda acontece.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Reformulações de personagens</h4>
+      <ul>
+        <li><strong>Ímã:</strong> o Domínio Ferromagnético permite roubar atributos e copiar habilidades especiais compatíveis. São até três usos por onda, com ou sem Ferrha.</li>
+        <li><strong>Ferrha:</strong> o Vínculo Ferromagnético com Ímã continua concedendo bônus de combate. A presença de Ferrha não aumenta os usos do Domínio.</li>
+        <li><strong>Nyx:</strong> após um abate, Instinto Predatório pode fazê-la avançar e fortalecer apenas seu próximo impacto, inclusive em Rajada.</li>
+        <li><strong>Pyra:</strong> ataques diretos aplicam Combustão. Inimigos afetados explodem ao morrer, sem espalhar novas queimaduras.</li>
+        <li><strong>Zeph:</strong> usa Estamina para disparar em movimento e aumentar temporariamente a cadência de ataque. Recupera Estamina em repouso.</li>
+        <li><strong>Raio:</strong> fica imune durante o Combo Relâmpago. Na Sobrecarga, recupera vida e passa por um período de vulnerabilidade sem ações normais.</li>
+        <li><strong>Voltra:</strong> o puxão magnético alcança até cinco hexágonos. Dano e controle seguem suas próprias regras de alcance.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Novos desafios</h4>
+      <ul>
+        <li>Invasões com reforços inimigos durante o combate e novos ataques especiais de inimigos.</li>
+        <li>Neblina de guerra, silhuetas e posturas estratégicas individuais para os Stack Users.</li>
+        <li>Novos desafios nas ondas avançadas.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Evento secreto — A Ruptura</h4>
+      <p>Algo desconhecido aguarda aqueles que avançam além dos limites conhecidos.</p>
+      <p>Um novo evento especial traz decisões, consequências, desafios e recompensas inéditas.</p>
+      <p><strong>Nem tudo que existe além da rachadura deve ser despertado.</strong></p>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Progressão e conquistas</h4>
+      <ul>
+        <li>Novas conquistas e relatórios de combate ampliados, com estatísticas individuais e por onda e exportação em JSON.</li>
+        <li>Retomada da campanha na preparação entre ondas e migração dos saves anteriores da V1.0, preservando o save original.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Áudio e apresentação</h4>
+      <ul>
+        <li>Nova abertura cinematográfica de Além da Rachadura.</li>
+        <li>Trilha musical de combate ampliada, mini-player integrado e controles independentes de música e efeitos.</li>
+        <li>Arena 3D normal e variante corrompida com texturas, além de melhorias visuais e de interface.</li>
+      </ul>
+    </section>
+    <section class="adr-notes-category">
+      <h4>Placar</h4>
+      <p>O histórico de partidas permanece disponível, com ordenação por partidas recentes e maiores recordes.</p>
+      <p>Novas publicações e curtidas estão temporariamente suspensas.</p>
+    </section>
+  </section>
 
   <section id="release-notes-v1" class="release-notes" aria-labelledby="release-notes-v1-title">
     <h3 id="release-notes-v1-title">V1.0 · Atualização de interface e áudio</h3>
@@ -700,9 +760,9 @@
 
 <audio id="battle-music" preload="none" src="./assets/audio/smoldering-resolve.m4a"></audio>
 <script src="./js/save-compat.js?v=adr-rc2"></script>
-<script src="./js/game.js?v=adr-rc2-intro-remake02"></script>
+<script src="./js/game.js?v=adr-rc2-intro-remake02-notas01"></script>
 <script src="./js/game-version.js?v=1.0" data-version-url="./version.json"></script>
-<script src="./js/camera-controls.js?v=adr-rc2"></script>
+<script src="./js/camera-controls.js?v=adr-notas01"></script>
 <script src="./js/arena-scene.js"></script>
 </body>
 </html>
