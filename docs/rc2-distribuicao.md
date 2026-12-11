@@ -18,6 +18,8 @@ Build `adr-rc2`. Referência da campanha homologada no QA-16: `fe5892b0c59d0d7ee
 
 ## Checklist de liberação
 
+> Encerrado. Situação definitiva, GO/NO-GO e procedimento de publicação em [release-final-v1.0.md](release-final-v1.0.md). Itens abaixo mantidos como histórico do RC2.
+
 - [x] Suíte de regressão e testes focais de Auto, migração, snapshots, isenção de fixtures, histórico somente leitura e conquistas.
 - [x] Reprodução das entradas e manifesto com hashes para checagem antes da publicação.
 - [x] **Ensaio do histórico real.** No navegador isolado, a mesma entrada do pacote oficial carregou 24 registros em cada ordenação e deixou os 24 botões de curtida desativados. O cliente usa GET sem publicar nem curtir.
