@@ -66,7 +66,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   const music = document.getElementById('intro-music');
   const preshow = document.getElementById('intro-preshow');
-  const splashEl = document.getElementById('intro-splash-text');
+  const creditEls = Object.fromEntries([...document.querySelectorAll('#intro-credits .intro-credit')].map(el=>[el.dataset.credit,el]));
   const introScreen = document.getElementById('intro-screen');
   const glowWrap = document.getElementById('intro-glow-wrap');
   const volSlider = document.getElementById('intro-volume-slider');
@@ -82,11 +82,14 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   const BG_REVEAL_DELAY = 700;
   const SUBTITLE_DELAY = 1300;
   const PRESS_START_DELAY = 2400;
-  const SPLASH_CARDS = [
-    {start:1, end:7, text:'RACHADURA STUDIOS'},
-    {start:8, end:14, text:'em parceria com FORJA COLETIVA'},
-    {start:15, end:21, text:'RENEE41 apresenta'},
+  // Mesma janela de créditos da abertura original (1 s a 21 s), agora com quatro cartões.
+  const CREDIT_CARDS = [
+    {id:'studio', start:1, end:5.4},
+    {id:'partner', start:6, end:10.4},
+    {id:'author', start:11, end:16.4},
+    {id:'presents', start:17, end:21},
   ];
+  const OMEN_AT = 21.6;
   const reducedIntroMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(reducedIntroMotion){
     preshow?.classList.add('intro-reduced-motion');
@@ -535,11 +538,11 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
       triggerClimax('clock');
       return;
     }
-    if(splashEl){
-      const card = SPLASH_CARDS.find(({start,end})=>elapsed>=start && elapsed<=end);
-      splashEl.textContent = card?.text ?? '';
-      splashEl.style.opacity = card ? '1' : '0';
+    for(const {id,start,end} of CREDIT_CARDS){
+      creditEls[id]?.classList.toggle('show', elapsed>=start && elapsed<=end);
     }
+    preshow?.style.setProperty('--intro-p', Math.min(1, elapsed/WAIT_DURATION).toFixed(3));
+    preshow?.classList.toggle('intro-omen-on', elapsed>=OMEN_AT);
   }
   if(!preshow) beginIntro();
 })();
@@ -1580,7 +1583,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2-release-fix01';
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake01';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = officialDistribution ? ' · Além da Rachadura' : ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;

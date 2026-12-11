@@ -15,7 +15,7 @@
      se falhar, o resto do jogo continua normal, só o Placar fica indisponível. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-fix04">
+<link rel="stylesheet" href="./css/style.css?v=adr-rc2-intro-remake01">
 <link rel="stylesheet" href="./css/overhaul-v1.css">
 <link rel="stylesheet" href="./css/overhaul-v1-fixes.css?v=original-intro-20260910">
 <link rel="stylesheet" href="./css/game-release.css?v=1.0">
@@ -29,7 +29,20 @@
 <canvas id="intro-canvas"></canvas>
 
 <div id="intro-preshow">
-  <div id="intro-splash-text"></div>
+  <div id="intro-atmos" aria-hidden="true">
+    <div class="intro-horizon"></div>
+    <div class="intro-fog intro-fog-a"></div>
+    <div class="intro-fog intro-fog-b"></div>
+    <div class="intro-rays"></div>
+    <div class="intro-omen"></div>
+    <div class="intro-vignette"></div>
+  </div>
+  <div id="intro-credits" role="presentation">
+    <div class="intro-credit" data-credit="studio"><span class="intro-credit-rule"></span><strong>RACHADURA STUDIOS</strong><span class="intro-credit-rule"></span></div>
+    <div class="intro-credit" data-credit="partner"><em>em parceria com</em><strong>FORJA COLETIVA</strong></div>
+    <div class="intro-credit intro-credit-author" data-credit="author"><em>jogo original criado por</em><strong>ENZO D. JESUS</strong><span class="intro-credit-rule"></span></div>
+    <div class="intro-credit" data-credit="presents"><strong>RENEE41</strong><em>apresenta</em></div>
+  </div>
   <div id="intro-sound-hint">🔇 Toque em qualquer lugar pra ativar o som</div>
   <div id="intro-volume-control">
     🎵 <input type="range" id="intro-volume-slider" min="0" max="100" value="70">
@@ -40,14 +53,30 @@
 <div id="intro-screen" style="display:none;">
   <div id="intro-sparks-container"></div>
   <div id="intro-glow-wrap"><div id="intro-glow"></div></div>
-  <div id="intro-title">
-    <span class="intro-word" id="intro-word1">FERRO</span>
-    <span class="intro-amp">&amp;</span>
-    <span class="intro-word" id="intro-word2">LANÇA</span>
+  <div id="intro-lockup">
+    <div id="intro-title">
+      <span class="intro-word" id="intro-word1">FERRO</span>
+      <span class="intro-amp">&amp;</span>
+      <span class="intro-word" id="intro-word2">LANÇA</span>
+    </div>
+    <svg id="intro-rift" aria-hidden="true" viewBox="0 0 1000 200" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="intro-rift-glow" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#7d3bc4" stop-opacity="0"/>
+          <stop offset=".22" stop-color="#a45ee6" stop-opacity=".75"/>
+          <stop offset=".5" stop-color="#e6c3ff"/>
+          <stop offset=".78" stop-color="#a45ee6" stop-opacity=".75"/>
+          <stop offset="1" stop-color="#7d3bc4" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path class="intro-rift-halo" d="M0 118 L92 112 L150 121 L232 104 L298 112 L362 96 L430 108 L486 88 L520 112 L566 96 L640 104 L702 86 L760 98 L842 82 L910 92 L1000 80"/>
+      <path class="intro-rift-core" d="M0 118 L92 112 L150 121 L232 104 L298 112 L362 96 L430 108 L486 88 L520 112 L566 96 L640 104 L702 86 L760 98 L842 82 L910 92 L1000 80"/>
+      <path class="intro-rift-branch" d="M362 96 L384 70 L402 64 M486 88 L478 60 L494 42 M640 104 L668 130 L690 136 M232 104 L214 132"/>
+    </svg>
+    <div id="intro-rift-motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="intro-subtitle"><span>além da rachadura</span></div>
   </div>
-  <div id="intro-subtitle">além da rachadura</div>
   <div id="intro-crack" aria-hidden="true"></div>
-  <div id="intro-violet-fissure" aria-hidden="true"><span></span><i></i><i></i><i></i></div>
   <button type="button" id="intro-press-start-btn" disabled>PRESS START</button>
 </div>
 
@@ -668,7 +697,7 @@
 
 <audio id="battle-music" preload="none" src="./assets/audio/smoldering-resolve.m4a"></audio>
 <script src="./js/save-compat.js?v=adr-rc2"></script>
-<script src="./js/game.js?v=adr-rc2-release-fix01"></script>
+<script src="./js/game.js?v=adr-rc2-intro-remake01"></script>
 <script src="./js/game-version.js?v=1.0" data-version-url="./version.json"></script>
 <script src="./js/camera-controls.js?v=adr-rc2"></script>
 <script src="./js/arena-scene.js"></script>

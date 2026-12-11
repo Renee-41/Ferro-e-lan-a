@@ -63,11 +63,11 @@ const storage=page=>page.evaluate(()=>Object.fromEntries(Object.keys(localStorag
     for(const [k,v] of Object.entries(seed))assert.equal(s[k],v,`legacy key ${k} must stay byte-identical`);
     assert.equal(s.ferroLancaPlayerName_ADR,'Comandante');
     const intro=await page.evaluate(()=>({
-      fissure:!!document.getElementById('intro-violet-fissure'),
+      rift:!!document.getElementById('intro-rift'),credits:document.querySelectorAll('#intro-credits .intro-credit').length,
       subtitle:document.getElementById('intro-subtitle')?.textContent.trim(),
       header:document.querySelector('h1')?.textContent.replace(/\s+/g,' ').trim()
     }));
-    assert.ok(intro.fissure);assert.equal(intro.subtitle,'além da rachadura');
+    assert.ok(intro.rift);assert.equal(intro.credits,4);assert.equal(intro.subtitle,'além da rachadura');
     await page.click('#intro-entry-btn');await page.waitForTimeout(800);
     await page.click('#intro-skip-btn');
     await page.waitForFunction(()=>!document.getElementById('intro-press-start-btn').disabled,null,{timeout:8000});

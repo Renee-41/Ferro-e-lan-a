@@ -8,7 +8,8 @@ const game = readFileSync(join(__dirname,'../js/game.js'),'utf8');
 const opening = game.slice(game.indexOf('(function(){'),game.indexOf('/* ============ TUTORIAL GUIADO'));
 const node = ()=>({
   events:{},dataset:{},style:{setProperty(key,value){this[key]=value;}},classes:new Set(),
-  get classList(){ return {add:name=>this.classes.add(name),remove:name=>this.classes.delete(name)}; },
+  get classList(){ return {add:name=>this.classes.add(name),remove:name=>this.classes.delete(name),
+    toggle:(name,force)=>{ (force ?? !this.classes.has(name)) ? this.classes.add(name) : this.classes.delete(name); }}; },
   setAttribute(){},appendChild(child){ child.parentNode=this; },
   addEventListener(name,action){ this.events[name]=action; },
   remove(){this.parentNode=null;},focus(){this.focused=true;},
@@ -17,7 +18,8 @@ const node = ()=>({
 
 function launch(reduced){
   const ids = Object.fromEntries(['intro-preshow','intro-screen','intro-press-start-btn','intro-subtitle',
-    'intro-glow-wrap','intro-music','intro-splash-text'].map(id=>[id,node()]));
+    'intro-glow-wrap','intro-music'].map(id=>[id,node()]));
+  const credits = ['studio','partner','author','presents'].map(credit=>{const el=node();el.dataset.credit=credit;return el;});
   const created=[],scheduled=new Map(),offsets=[],gains=[];
   let time=0,next=0;
   const audioParam = ()=>({value:0});
@@ -32,12 +34,14 @@ function launch(reduced){
   function schedule(action,delay,repeat=false){scheduled.set(++next,{at:time+delay,action,repeat:repeat?delay:0});return next;}
   runInNewContext(opening,{window,document:{
     getElementById:id=>ids[id] ?? null,
+    querySelectorAll:selector=>selector==='#intro-credits .intro-credit'?credits:[],
     createElement:()=>{const el=node();created.push(el);return el;},addEventListener(){}
   },musicEnabled:true,atob,performance:{now:()=>time},requestAnimationFrame(){},
   setTimeout:schedule,setInterval:(action,delay)=>schedule(action,delay,true),
   clearInterval:id=>scheduled.delete(id)});
   return {
     ids,offsets,gains,
+    shown:()=>credits.filter(el=>el.classes.has('show')).map(el=>el.dataset.credit),
     entry:created.find(el=>el.id==='intro-entry-btn'),
     skip:created.find(el=>el.id==='intro-skip-btn'),
     tick(ms){
@@ -57,7 +61,7 @@ function launch(reduced){
 
 for(const reduced of [false,true]){
   test(`relógio original e clímax da expansão com movimento ${reduced?'reduzido':'normal'}`,()=>{
-    const {ids,offsets,gains,entry,skip,tick}=launch(reduced);
+    const {ids,offsets,gains,entry,skip,tick,shown}=launch(reduced);
     const screen=ids['intro-screen'],subtitle=ids['intro-subtitle'],start=ids['intro-press-start-btn'];
     tick(30000);
     assert.deepEqual(offsets,[]);
@@ -66,12 +70,19 @@ for(const reduced of [false,true]){
     assert.equal(skip.disabled,false);
     assert.deepEqual(offsets,[0]);
     assert.equal(gains[0].value,0.1 * 0.7);
-    tick(1200);
-    assert.equal(ids['intro-splash-text'].textContent,'RACHADURA STUDIOS');
-    tick(10800);
+    const preshow=ids['intro-preshow'];
+    // Marcos da abertura original: cartões entre 1 s e 21 s, clímax aos 24 s.
+    tick(1200);  assert.deepEqual(shown(),['studio']);
+    tick(4800);  assert.deepEqual(shown(),['partner']);      // 6,0 s
+    tick(5000);  assert.deepEqual(shown(),['author']);       // 11,0 s
+    tick(1000);  assert.deepEqual(shown(),['author']);       // 12,0 s
     assert.equal(gains[0].value,(0.10 + 0.5**2*0.85)*0.7);
-    assert.equal(ids['intro-splash-text'].textContent,'em parceria com FORJA COLETIVA');
-    tick(11999);
+    tick(5000);  assert.deepEqual(shown(),['presents']);     // 17,0 s
+    assert.equal(preshow.classes.has('intro-omen-on'),false);
+    tick(4800);  assert.deepEqual(shown(),[]);               // 21,8 s
+    assert.equal(preshow.classes.has('intro-omen-on'),true);
+    assert.equal(preshow.style['--intro-p'],(21.8/24).toFixed(3));
+    tick(2199);
     assert.equal(screen.style.display,undefined);
     tick(1);
     assert.equal(screen.style.display,'flex');
