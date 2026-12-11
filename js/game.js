@@ -80,7 +80,7 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
   const CLIMAX_AT = 24;
   const WAIT_DURATION = CLIMAX_AT;
   const BG_REVEAL_DELAY = 700;
-  const SUBTITLE_DELAY = 1300;
+  const SUBTITLE_DELAY = 1950; // ALÉM DA RACHADURA surge no estouro da rachadura
   const PRESS_START_DELAY = 2400;
   // Mesma janela de créditos da abertura original (1 s a 21 s), agora com quatro cartões.
   const CREDIT_CARDS = [
@@ -1583,7 +1583,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake01';
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-remake02';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = officialDistribution ? ' · Além da Rachadura' : ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;

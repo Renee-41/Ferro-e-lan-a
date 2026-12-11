@@ -95,9 +95,13 @@ for(const reduced of [false,true]){
     assert.equal(ids['intro-glow-wrap'].classes.has('show'),true);
     assert.equal(subtitle.classes.has('intro-subtitle-ready'),false);
     tick(600);
+    assert.equal(subtitle.classes.has('intro-subtitle-ready'),false);
+    tick(649);
+    assert.equal(subtitle.classes.has('intro-subtitle-ready'),false);
+    tick(1);                                   // +1,95 s: estouro da rachadura
     assert.equal(subtitle.classes.has('intro-subtitle-ready'),reduced);
     assert.equal(start.disabled,true);
-    tick(1100);
+    tick(450);                                 // +2,4 s, igual à original
     assert.equal(start.disabled,false);
     tick(3600);
     assert.equal(gains[0].value,0.35*0.7);
