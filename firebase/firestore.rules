@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Ferro & Lança · suspensão competitiva (V1.0 · Além da Rachadura)
+// Coleção afetada: leaderboard. Leitura pública preservada (get e list).
+// Nenhuma criação, edição ou exclusão, de qualquer cliente, antigo ou novo.
+// Mesclar com as regras atuais: manter os outros "match" existentes e garantir
+// que nenhum "match /{document=**}" ou "match /leaderboard/..." conceda write.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /leaderboard/{entryId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+  }
+}

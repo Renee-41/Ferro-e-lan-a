@@ -1,6 +1,6 @@
 """Check a package directory against its build-manifest.json or rollback-manifest.json.
 
-Fails on any missing file, hash mismatch or unlisted file (manifests excluded).
+Fails on any missing file, hash mismatch or unlisted file (manifests, .git/ and .nojekyll excluded).
 Usage: python3 scripts/verify-manifest.py PACKAGE_DIR
 """
 import hashlib
@@ -16,7 +16,9 @@ manifest = json.loads((package / names[0]).read_text(encoding="utf-8"))
 expected = manifest["sha256"]
 found = {
     p.relative_to(package).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-    for p in package.rglob("*") if p.is_file() and p.name not in ("build-manifest.json", "rollback-manifest.json")
+    for p in package.rglob("*")
+    if p.is_file() and p.name not in ("build-manifest.json", "rollback-manifest.json", ".nojekyll")
+    and ".git" not in p.relative_to(package).parts
 }
 missing = sorted(set(expected) - set(found))
 extra = sorted(set(found) - set(expected))
