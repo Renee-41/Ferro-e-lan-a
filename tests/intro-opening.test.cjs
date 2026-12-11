@@ -18,7 +18,6 @@ const node = ()=>({
 function launch(reduced){
   const ids = Object.fromEntries(['intro-preshow','intro-screen','intro-press-start-btn','intro-subtitle',
     'intro-glow-wrap','intro-music','intro-splash-text'].map(id=>[id,node()]));
-  ids['intro-subtitle'].hidden = true;
   const created=[],scheduled=new Map(),offsets=[],gains=[];
   let time=0,next=0;
   const audioParam = ()=>({value:0});
@@ -78,15 +77,16 @@ for(const reduced of [false,true]){
     assert.equal(screen.style.display,'flex');
     assert.equal(screen.dataset.introClimax,'clock');
     assert.equal(screen.classes.has('intro-reduced-motion'),reduced);
-    assert.equal(subtitle.hidden,true);
     assert.equal(start.disabled,true);
-    assert.equal(screen.classes.has('rupture-impact'),false);
-    tick(80);
-    assert.equal(screen.classes.has('rupture-impact'),true);
-    tick(1020);
-    assert.equal(subtitle.hidden,false);
+    assert.equal(screen.classes.has('impact-shake'),!reduced);
+    assert.equal(ids['intro-glow-wrap'].classes.has('show'),false);
+    tick(700);
+    assert.equal(ids['intro-glow-wrap'].classes.has('show'),true);
+    assert.equal(subtitle.classes.has('intro-subtitle-ready'),false);
+    tick(600);
+    assert.equal(subtitle.classes.has('intro-subtitle-ready'),reduced);
     assert.equal(start.disabled,true);
-    tick(1300);
+    tick(1100);
     assert.equal(start.disabled,false);
     tick(3600);
     assert.equal(gains[0].value,0.35*0.7);
@@ -101,11 +101,11 @@ for(const reduced of [false,true]){
     skip.events.click({preventDefault(){},stopPropagation(){}});
     assert.equal(screen.dataset.introClimax,'manual');
     assert.equal(start.disabled,true);
-    assert.equal(ids['intro-subtitle'].hidden,true);
+    assert.equal(ids['intro-subtitle'].classes.has('intro-subtitle-ready'),false);
     assert.deepEqual(offsets,[0,24]);
     tick(2400);
     assert.equal(start.disabled,false);
     assert.equal(start.focused,true);
-    assert.equal(ids['intro-subtitle'].hidden,false);
+    assert.equal(ids['intro-subtitle'].classes.has('intro-subtitle-ready'),reduced);
   });
 }

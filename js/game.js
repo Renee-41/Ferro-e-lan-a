@@ -79,8 +79,8 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
 
   const CLIMAX_AT = 24;
   const WAIT_DURATION = CLIMAX_AT;
-  const IMPACT_DELAY = 80;
-  const REVEAL_DELAY = 1100;
+  const BG_REVEAL_DELAY = 700;
+  const SUBTITLE_DELAY = 1300;
   const PRESS_START_DELAY = 2400;
   const SPLASH_CARDS = [
     {start:1, end:7, text:'RACHADURA STUDIOS'},
@@ -356,20 +356,15 @@ let musicEnabled = readAudioPreference(MUSIC_PREFERENCE, true);
     preshow?.style.setProperty('display', 'none');
     applyRampedVolume(currentIntroElapsed());
 
-    setTimeout(()=>{
-      introScreen.classList.add('rupture-impact');
-      glowWrap?.classList.add('show');
-      if(!reducedIntroMotion){
-        introBattleActive = true;
-        triggerBeam();
-        spawnEmberBurst(window.innerWidth*.55, window.innerHeight*.48, 12);
-      }
-    }, IMPACT_DELAY);
-
-    setTimeout(()=>{
-      introScreen.classList.add('reveal-complete');
-      introSubtitle.hidden = false;
-    }, REVEAL_DELAY);
+    if(!reducedIntroMotion){
+      introBattleActive = true;
+      introScreen.classList.add('impact-shake');
+      triggerBeam();
+    }
+    setTimeout(()=>glowWrap?.classList.add('show'), BG_REVEAL_DELAY);
+    if(reducedIntroMotion){
+      setTimeout(()=>introSubtitle.classList.add('intro-subtitle-ready'), SUBTITLE_DELAY);
+    }
 
     setTimeout(()=>{
       pressStartBtn.disabled = false;
@@ -1585,7 +1580,7 @@ function showAppToast(message, durationMs){
 }
 
 const GAME_VERSION = document.getElementById('game-version').textContent.trim();
-const EXPERIMENTAL_BUILD = 'adr-rc2-intro-fix03';
+const EXPERIMENTAL_BUILD = 'adr-rc2-intro-fix04';
 const buildLabel = document.getElementById('game-version');
 const experimentalLabel = document.createElement('span');
 experimentalLabel.textContent = ` · Além da Rachadura · ${EXPERIMENTAL_BUILD}`;
